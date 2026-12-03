@@ -1,4 +1,6 @@
 import Measurement from './measurement.model.js';
+import AnomalyEvent from './anomalyEvent.model.js';
+import { detectStatisticalAnomaly } from './anomaly.detector.js';
 
 const deviceStatusMap = new Map();
 
@@ -32,29 +34,68 @@ export function validateTelemetryPayload(payload) {
 export async function saveTelemetryReading(payload) {
   validateTelemetryPayload(payload);
 
+  const timestamp = payload.timestamp ? new Date(payload.timestamp) : new Date();
+  const readings = {
+    current: payload.readings.current,
+    vibration: payload.readings.vibration,
+    temperature: payload.readings.temperature,
+  };
+  const units = {
+    current: payload.units?.current || 'A',
+    vibration: payload.units?.vibration || 'g',
+    temperature: payload.units?.temperature || 'C',
+  };
+
+  // Últimas 20 lecturas normales de esta corrida para construir la línea base
+  const recentNormalHistory = await Measurement.find({
+    deviceId: payload.deviceId,
+    runId: payload.runId,
+    'analysis.isAnomaly': false,
+  })
+    .sort({ timestamp: -1 })
+    .limit(20)
+    .lean();
+
+  const detection = detectStatisticalAnomaly(readings, recentNormalHistory);
+
   const measurement = await Measurement.create({
     deviceId: payload.deviceId,
     runId: payload.runId,
-    timestamp: payload.timestamp ? new Date(payload.timestamp) : new Date(),
-    readings: {
-      current: payload.readings.current,
-      vibration: payload.readings.vibration,
-      temperature: payload.readings.temperature,
-    },
-    units: {
-      current: payload.units?.current || 'A',
-      vibration: payload.units?.vibration || 'g',
-      temperature: payload.units?.temperature || 'C',
-    },
+    timestamp,
+    readings,
+    units,
     source: payload.meta?.source || 'simulator',
     analysis: {
-      algorithm: 'threshold',
-      config: {},
-      isAnomaly: false,
-      score: 0,
-      label: 'normal',
+      algorithm: detection.algorithm,
+      config: detection.config,
+      isAnomaly: detection.isAnomaly,
+      score: detection.score,
+      label: detection.isAnomaly ? 'anomaly' : 'normal',
     },
   });
+
+  if (detection.isAnomaly) {
+    await AnomalyEvent.create({
+      deviceId: payload.deviceId,
+      runId: payload.runId,
+      timestamp,
+      measurementId: measurement._id,
+      readings,
+      units,
+      algorithm: detection.algorithm,
+      algorithmConfig: detection.config,
+      result: {
+        severity: detection.severity || 'critical',
+        score: detection.score,
+        affectedVariables: detection.affectedVariables,
+        reason: detection.reason,
+      },
+    });
+
+    console.warn(
+      `🚨 ANOMALÍA [${detection.severity}] en ${payload.deviceId} | score=${detection.score} | ${detection.reason}`
+    );
+  }
 
   return measurement;
 }
@@ -74,4 +115,8 @@ export function getDevicesStatus() {
 
 export async function getLatestMeasurements(limit = 20) {
   return Measurement.find().sort({ timestamp: -1 }).limit(limit).lean();
+}
+
+export async function getLatestAnomalies(limit = 20) {
+  return AnomalyEvent.find().sort({ timestamp: -1 }).limit(limit).lean();
 }

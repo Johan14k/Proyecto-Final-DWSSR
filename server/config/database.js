@@ -1,11 +1,10 @@
 import mongoose from 'mongoose';
 
-export async function connectDatabase() {
-  const uri = process.env.MONGODB_URI;
+let listenersRegistered = false;
 
-  if (!uri) {
-    throw new Error('Falta definir MONGODB_URI en el archivo .env');
-  }
+function registerConnectionListeners() {
+  if (listenersRegistered) return;
+  listenersRegistered = true;
 
   mongoose.connection.on('connected', () => {
     console.log('✅ MongoDB conectado correctamente');
@@ -18,10 +17,25 @@ export async function connectDatabase() {
   mongoose.connection.on('disconnected', () => {
     console.warn('⚠️ MongoDB desconectado');
   });
+}
 
-  await mongoose.connect(uri);
+export async function connectDatabase() {
+  const uri = process.env.MONGODB_URI;
+
+  if (!uri) {
+    throw new Error('Falta definir MONGODB_URI en el archivo .env');
+  }
+
+  registerConnectionListeners();
+  mongoose.set('strictQuery', true);
+
+  await mongoose.connect(uri, {
+    serverSelectionTimeoutMS: 5000,
+  });
 }
 
 export async function disconnectDatabase() {
-  await mongoose.disconnect();
+  if (mongoose.connection.readyState !== 0) {
+    await mongoose.disconnect();
+  }
 }
