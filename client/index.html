@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Panel de Operaciones IoT | bomba-01</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-icon">⚡</div>
+          <div>
+            <h1>Panel de Operaciones IoT</h1>
+            <p class="subtitle">Monitoreo estadístico en tiempo real · <strong>bomba-01</strong></p>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <span id="device-badge" class="status-pill offline">
+            <span class="dot"></span>
+            <span id="device-status-text">Offline</span>
+          </span>
+          <button id="refresh-btn" class="btn btn-ghost" title="Actualizar ahora">↻ Actualizar</button>
+          <button id="theme-toggle" class="btn btn-primary">☀️ Modo claro</button>
+        </div>
+      </header>
+
+      <main class="dashboard-grid">
+        <!-- Fila 1: KPIs de sensores -->
+        <section class="card kpi-card">
+          <div class="card-header">
+            <span class="card-title">Corriente</span>
+            <span class="chip">Amperios (A)</span>
+          </div>
+          <div class="kpi-value" id="kpi-current">-- A</div>
+          <div class="kpi-meta" id="kpi-current-meta">Esperando lecturas...</div>
+        </section>
+
+        <section class="card kpi-card">
+          <div class="card-header">
+            <span class="card-title">Vibración</span>
+            <span class="chip">Gravedad (g)</span>
+          </div>
+          <div class="kpi-value" id="kpi-vibration">-- g</div>
+          <div class="kpi-meta" id="kpi-vibration-meta">Esperando lecturas...</div>
+        </section>
+
+        <section class="card kpi-card">
+          <div class="card-header">
+            <span class="card-title">Temperatura</span>
+            <span class="chip">Celsius (°C)</span>
+          </div>
+          <div class="kpi-value" id="kpi-temperature">-- °C</div>
+          <div class="kpi-meta" id="kpi-temperature-meta">Esperando lecturas...</div>
+        </section>
+
+        <!-- Fila 2: Gráfica principal + Indicador circular de salud -->
+        <section class="card chart-card">
+          <div class="card-header">
+            <span class="card-title">Telemetría reciente</span>
+            <span class="chip" id="chart-count">0 muestras</span>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="telemetryChart"></canvas>
+          </div>
+        </section>
+
+        <section class="card health-card">
+          <div class="card-header">
+            <span class="card-title">Salud del motor</span>
+            <span class="chip">Estabilidad</span>
+          </div>
+          <div class="donut-wrap">
+            <svg viewBox="0 0 120 120" class="donut-svg">
+              <circle class="donut-track" cx="60" cy="60" r="48" />
+              <circle id="health-ring" class="donut-fill" cx="60" cy="60" r="48" />
+            </svg>
+            <div class="donut-label">
+              <span id="health-percent">--%</span>
+              <small>Sin fallas</small>
+            </div>
+          </div>
+          <p class="health-summary" id="health-summary">Calculando estabilidad...</p>
+        </section>
+
+        <!-- Fila 3: Mapa de días sin problemas + Alertas recientes -->
+        <section class="card heatmap-card">
+          <div class="card-header">
+            <span class="card-title">Días sin problemas (últimos 28 días)</span>
+            <span class="chip" id="clean-days-chip">0 días limpios</span>
+          </div>
+          <div id="days-grid" class="days-grid"></div>
+          <div class="heatmap-legend">
+            <span><i class="swatch none"></i>Sin datos</span>
+            <span><i class="swatch ok"></i>Sin problemas</span>
+            <span><i class="swatch warn"></i>Advertencia</span>
+            <span><i class="swatch crit"></i>Crítico</span>
+          </div>
+        </section>
+
+        <section class="card alerts-card">
+          <div class="card-header">
+            <span class="card-title">Alertas de anomalía</span>
+            <span class="chip" id="alerts-count">0 eventos</span>
+          </div>
+          <ul id="alerts-list" class="alerts-list">
+            <li class="empty-state">Sin anomalías registradas todavía.</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
