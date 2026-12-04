@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { connectMqtt, getMqttStatus } from './config/mqtt.js';
 import {
@@ -17,6 +19,9 @@ const PORT = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+app.use(express.static(path.join(__dirname, '../client/dist')));
 
 app.get('/api/health', (req, res) => {
   res.json({

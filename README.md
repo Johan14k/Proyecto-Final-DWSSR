@@ -1,5 +1,4 @@
 <div align="center">
-  <!-- Reemplaza los enlaces '#logo-sep', '#logo-tecnm', '#logo-itgam' con las URLs reales de tus imágenes si las tienes en tu repositorio -->
   <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/f/fc/Secretar%C3%ADa_de_Educaci%C3%B3n_P%C3%BAblica_%28M%C3%A9xico%29_-_Logo.svg/2560px-Secretar%C3%ADa_de_Educaci%C3%B3n_P%C3%BAblica_%28M%C3%A9xico%29_-_Logo.svg.png" width="200" alt="SEP">
   <img src="https://upload.wikimedia.org/wikipedia/commons/thumb/d/d4/Logo-TecNM-2017.png/1200px-Logo-TecNM-2017.png" width="150" alt="TecNM">
   <img src="https://i.pinimg.com/736x/88/ab/1a/88ab1a129d279cf43f32e26eaeb838a1.jpg" width="100" alt="ITGAM">
@@ -13,6 +12,8 @@
 
 *Proyecto de la materia de Desarrollo Web SSC.*
 
+Sistema web para monitorear en tiempo real un motor (`bomba-01`), registrar sus lecturas de **corriente, vibración y temperatura**, y detectar automáticamente picos anormales mediante análisis estadístico (*Z-score*).
+
 ---
 
 ## 🌟 Competencias
@@ -22,6 +23,41 @@ Desarrolla aplicaciones web utilizando ES6, HTML y CSS, y utiliza herramientas d
 
 🚀 **Competencias a desarrollar**
 Diseñar, construir y evaluar un prototipo que monitoree en tiempo real el funcionamiento de un motor pequeño y detecte automáticamente comportamientos anómalos a partir de varias mediciones, integrando sensores, un microcontrolador, comunicación MQTT, un backend en Express, una interfaz web y persistencia en MongoDB.
+
+---
+
+## ⚙️ Qué incluye el sistema
+
+* **Servidor y Base de Datos:** Backend en Node.js + Express conectado a MongoDB Atlas para guardar lecturas y alertas.
+* **Mensajería IoT:** Broker MQTT (Mosquitto en Docker) y simulador de telemetría del motor.
+* **Detector de anomalías:** Compara cada lectura nueva contra el comportamiento normal reciente (*Z-score*) y guarda alertas automáticas cuando detecta picos raros.
+* **Panel visual (Dashboard):** Interfaz en Vite con gráfica en vivo de doble eje, estado del motor (`online`/`offline`), círculo de salud, calendario de días sin problemas, lista de alertas y modo nocturno/claro.
+
+---
+
+## 🚀 Cómo encender el proyecto
+
+1. **Instalar dependencias y compilar la pantalla:**
+   ```bash
+   npm install
+   cd client && npm install && npm run build && cd ..
+   ```
+
+2. **Encender el broker MQTT (Docker):**
+   ```bash
+   docker compose up -d
+   ```
+
+3. **Encender el servidor (y el panel visual):**
+   ```bash
+   node server/index.js
+   ```
+   Abre en tu navegador: `http://localhost:3000`
+
+4. **Encender el simulador del motor (en otra terminal):**
+   ```bash
+   node simulator/motor-simulator.js
+   ```
 
 ---
 

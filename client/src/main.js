@@ -38,7 +38,7 @@ themeToggleBtn.addEventListener('click', () => {
   applyTheme(current === 'dark' ? 'light' : 'dark');
 });
 
-// --- Gráfica con Chart.js ---
+// --- Gráfica con Chart.js (doble eje: A/g a la izquierda, °C a la derecha) ---
 const ctx = document.getElementById('telemetryChart').getContext('2d');
 const telemetryChart = new Chart(ctx, {
   type: 'line',
@@ -52,6 +52,7 @@ const telemetryChart = new Chart(ctx, {
         backgroundColor: 'rgba(55, 255, 139, 0.12)',
         tension: 0.3,
         fill: true,
+        yAxisID: 'y',
       },
       {
         label: 'Vibración (g)',
@@ -60,6 +61,7 @@ const telemetryChart = new Chart(ctx, {
         backgroundColor: 'rgba(56, 189, 248, 0.1)',
         tension: 0.3,
         fill: false,
+        yAxisID: 'y',
       },
       {
         label: 'Temperatura (°C)',
@@ -68,6 +70,7 @@ const telemetryChart = new Chart(ctx, {
         backgroundColor: 'rgba(251, 113, 133, 0.1)',
         tension: 0.3,
         fill: false,
+        yAxisID: 'y1',
       },
     ],
   },
@@ -81,8 +84,24 @@ const telemetryChart = new Chart(ctx, {
       },
     },
     scales: {
-      x: { ticks: { color: '#8b9bb4', maxTicksLimit: 8 }, grid: { color: 'rgba(139,155,180,0.1)' } },
-      y: { ticks: { color: '#8b9bb4' }, grid: { color: 'rgba(139,155,180,0.1)' } },
+      x: {
+        ticks: { color: '#8b9bb4', maxTicksLimit: 8 },
+        grid: { color: 'rgba(139,155,180,0.1)' },
+      },
+      y: {
+        type: 'linear',
+        position: 'left',
+        title: { display: true, text: 'A / g', color: '#8b9bb4' },
+        ticks: { color: '#8b9bb4' },
+        grid: { color: 'rgba(139,155,180,0.1)' },
+      },
+      y1: {
+        type: 'linear',
+        position: 'right',
+        title: { display: true, text: '°C', color: '#fb7185' },
+        ticks: { color: '#fb7185' },
+        grid: { drawOnChartArea: false },
+      },
     },
   },
 });
@@ -181,13 +200,11 @@ async function fetchDashboardData() {
     const measJson = await measRes.json();
     const anomJson = await anomRes.json();
 
-    // 1. Estado del dispositivo
     const device = (devJson.data || [])[0];
     const isOnline = device?.status === 'online';
     deviceBadge.className = `status-pill ${isOnline ? 'online' : 'offline'}`;
     deviceStatusText.textContent = isOnline ? 'Online' : 'Offline';
 
-    // 2. Mediciones y KPIs
     const measurements = measJson.data || [];
     const anomalies = anomJson.data || [];
 
@@ -204,7 +221,6 @@ async function fetchDashboardData() {
       kpiTemperature.textContent = `${latest.readings.temperature} °C`;
       kpiTemperatureMeta.textContent = `Última lectura: ${timeStr}`;
 
-      // Gráfica en orden cronológico
       const ordered = [...measurements].reverse();
       chartCount.textContent = `${ordered.length} muestras`;
       telemetryChart.data.labels = ordered.map((m) => formatTime(m.timestamp));
@@ -213,7 +229,6 @@ async function fetchDashboardData() {
       telemetryChart.data.datasets[2].data = ordered.map((m) => m.readings.temperature);
       telemetryChart.update();
 
-      // Salud del motor (% de lecturas normales)
       const normalCount = measurements.filter((m) => !m.analysis?.isAnomaly).length;
       const pct = Math.round((normalCount / measurements.length) * 100);
       const circumference = 2 * Math.PI * 48;
@@ -222,7 +237,6 @@ async function fetchDashboardData() {
       healthSummary.textContent = `${normalCount} de ${measurements.length} lecturas recientes normales`;
     }
 
-    // 3. Mapa de días y lista de alertas
     renderDaysHeatmap(measurements, anomalies);
     renderAlerts(anomalies);
   } catch (err) {
