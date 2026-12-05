@@ -7,15 +7,17 @@ import { fileURLToPath } from 'url';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { connectMqtt, getMqttStatus } from './config/mqtt.js';
 import {
-  
-
+  telemetryEvents,
   getLatestMeasurements,
   getDevicesStatus,
   getLatestAnomalies,
+  getLatestComparisons,
+  getExperimentalRuns,
 } from './modules/telemetry/telemetry.service.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+const sseClients = new Set();
 
 app.use(cors());
 app.use(express.json());
@@ -28,14 +30,58 @@ app.get('/api/health', (req, res) => {
     ok: true,
     database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
     mqtt: typeof getMqttStatus === 'function' ? getMqttStatus() : undefined,
+    sseClients: sseClients.size,
   });
 });
 
-// Aquí van tus demás rutas (mediciones, dispositivos, anomalías, etc.)
+app.get('/api/telemetry/stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const sendEvent = (eventName, data) => {
+    res.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+
+  sendEvent('connected', {
+    devices: getDevicesStatus(),
+    comparisons: getLatestComparisons(),
+    timestamp: new Date().toISOString(),
+  });
+
+  const onTelemetry = (payload) => sendEvent('telemetry', payload);
+  const onStatus = (payload) => sendEvent('status', payload);
+
+  telemetryEvents.on('telemetry', onTelemetry);
+  telemetryEvents.on('status', onStatus);
+
+  const heartbeat = setInterval(() => {
+    res.write(': ping\n\n');
+  }, 25000);
+
+  const client = { res, cleanup };
+  function cleanup() {
+    clearInterval(heartbeat);
+    telemetryEvents.off('telemetry', onTelemetry);
+    telemetryEvents.off('status', onStatus);
+    sseClients.delete(client);
+  }
+
+  sseClients.add(client);
+  req.on('close', cleanup);
+});
+
 app.get('/api/measurements', async (req, res) => {
   try {
-    const limit = Number(req.query.limit) || 20;
-    const measurements = await getLatestMeasurements(limit);
+    const limit = Math.min(Number(req.query.limit) || 20, 500);
+    const filters = {
+      deviceId: req.query.deviceId,
+      runId: req.query.runId,
+      source: req.query.source,
+    };
+    const measurements = await getLatestMeasurements(limit, filters);
     res.json({ ok: true, count: measurements.length, data: measurements });
   } catch (error) {
     res.status(500).json({ ok: false, error: error.message });
@@ -49,9 +95,27 @@ app.get('/api/devices', (req, res) => {
 
 app.get('/api/anomalies', async (req, res) => {
   try {
-    const limit = Number(req.query.limit) || 20;
-    const anomalies = await getLatestAnomalies(limit);
+    const limit = Math.min(Number(req.query.limit) || 20, 200);
+    const filters = {
+      deviceId: req.query.deviceId,
+      runId: req.query.runId,
+    };
+    const anomalies = await getLatestAnomalies(limit, filters);
     res.json({ ok: true, count: anomalies.length, data: anomalies });
+  } catch (error) {
+    res.status(500).json({ ok: false, error: error.message });
+  }
+});
+
+app.get('/api/detection/comparison', (req, res) => {
+  const comparisons = getLatestComparisons();
+  res.json({ ok: true, count: comparisons.length, data: comparisons });
+});
+
+app.get('/api/runs', async (req, res) => {
+  try {
+    const runs = await getExperimentalRuns(req.query.deviceId);
+    res.json({ ok: true, count: runs.length, data: runs });
   } catch (error) {
     res.status(500).json({ ok: false, error: error.message });
   }
@@ -59,6 +123,10 @@ app.get('/api/anomalies', async (req, res) => {
 
 async function shutdown(signal) {
   console.log(`\nRecibida señal ${signal}, cerrando conexiones...`);
+  for (const client of sseClients) {
+    client.cleanup();
+    client.res.end();
+  }
   try {
     await disconnectDatabase();
     console.log('✅ Conexión a MongoDB cerrada limpiamente');

@@ -1,8 +1,12 @@
+import { EventEmitter } from 'events';
 import Measurement from './measurement.model.js';
 import AnomalyEvent from './anomalyEvent.model.js';
-import { detectStatisticalAnomaly } from './anomaly.detector.js';
+import { analyzeTelemetry } from '../detection/index.js';
+
+export const telemetryEvents = new EventEmitter();
 
 const deviceStatusMap = new Map();
+const latestComparisonMap = new Map();
 
 export function validateTelemetryPayload(payload) {
   if (!payload || typeof payload !== 'object') {
@@ -45,18 +49,21 @@ export async function saveTelemetryReading(payload) {
     vibration: payload.units?.vibration || 'g',
     temperature: payload.units?.temperature || 'C',
   };
+  const source = payload.meta?.source || 'simulator';
 
-  // Últimas 20 lecturas normales de esta corrida para construir la línea base
-  const recentNormalHistory = await Measurement.find({
+  const { primary, comparison } = analyzeTelemetry(payload.deviceId, readings);
+
+  const snapshot = {
     deviceId: payload.deviceId,
     runId: payload.runId,
-    'analysis.isAnomaly': false,
-  })
-    .sort({ timestamp: -1 })
-    .limit(20)
-    .lean();
-
-  const detection = detectStatisticalAnomaly(readings, recentNormalHistory);
+    timestamp: timestamp.toISOString(),
+    source,
+    readings,
+    units,
+    primary,
+    comparison,
+  };
+  latestComparisonMap.set(payload.deviceId, snapshot);
 
   const measurement = await Measurement.create({
     deviceId: payload.deviceId,
@@ -64,59 +71,119 @@ export async function saveTelemetryReading(payload) {
     timestamp,
     readings,
     units,
-    source: payload.meta?.source || 'simulator',
+    source,
     analysis: {
-      algorithm: detection.algorithm,
-      config: detection.config,
-      isAnomaly: detection.isAnomaly,
-      score: detection.score,
-      label: detection.isAnomaly ? 'anomaly' : 'normal',
+      algorithm: primary.algorithm,
+      config: primary.parameters,
+      isAnomaly: primary.isAnomaly,
+      score: primary.score,
+      label: primary.label,
     },
   });
 
-  if (detection.isAnomaly) {
-    await AnomalyEvent.create({
+  let anomalyEvent = null;
+
+  if (primary.isAnomaly) {
+    anomalyEvent = await AnomalyEvent.create({
       deviceId: payload.deviceId,
       runId: payload.runId,
       timestamp,
       measurementId: measurement._id,
       readings,
       units,
-      algorithm: detection.algorithm,
-      algorithmConfig: detection.config,
+      algorithm: primary.algorithm,
+      algorithmConfig: primary.parameters,
       result: {
-        severity: detection.severity || 'critical',
-        score: detection.score,
-        affectedVariables: detection.affectedVariables,
-        reason: detection.reason,
+        severity: 'critical',
+        score: primary.score,
+        affectedVariables: primary.affectedVariables,
+        reason: primary.reason,
       },
     });
 
     console.warn(
-      `🚨 ANOMALÍA [${detection.severity}] en ${payload.deviceId} | score=${detection.score} | ${detection.reason}`
+      `🚨 ANOMALÍA [${primary.algorithm}] en ${payload.deviceId} | score=${primary.score} | ${primary.reason}`
+    );
+    console.log(
+      `📊 Comparativo -> Threshold: ${comparison.threshold.isAnomaly} (${comparison.threshold.score}) | MAD: ${comparison.mad_window.isAnomaly} (${comparison.mad_window.score}) | EWMA: ${comparison.ewma.isAnomaly} (${comparison.ewma.score})`
     );
   }
+
+  telemetryEvents.emit('telemetry', {
+    measurement: measurement.toObject(),
+    anomalyEvent: anomalyEvent ? anomalyEvent.toObject() : null,
+    comparison,
+  });
 
   return measurement;
 }
 
 export function updateDeviceStatus(deviceId, payload) {
-  deviceStatusMap.set(deviceId, {
+  const statusObj = {
     deviceId,
     status: payload.status || 'unknown',
     source: payload.source || 'simulator',
     timestamp: payload.timestamp || new Date().toISOString(),
-  });
+  };
+  deviceStatusMap.set(deviceId, statusObj);
+  telemetryEvents.emit('status', statusObj);
 }
 
 export function getDevicesStatus() {
   return Array.from(deviceStatusMap.values());
 }
 
-export async function getLatestMeasurements(limit = 20) {
-  return Measurement.find().sort({ timestamp: -1 }).limit(limit).lean();
+export function getLatestComparisons() {
+  return Array.from(latestComparisonMap.values());
 }
 
-export async function getLatestAnomalies(limit = 20) {
-  return AnomalyEvent.find().sort({ timestamp: -1 }).limit(limit).lean();
+export async function getLatestMeasurements(limit = 20, filters = {}) {
+  const query = {};
+  if (filters.deviceId) query.deviceId = filters.deviceId;
+  if (filters.runId) query.runId = filters.runId;
+  if (filters.source) query.source = filters.source;
+
+  return Measurement.find(query).sort({ timestamp: -1 }).limit(limit).lean();
+}
+
+export async function getLatestAnomalies(limit = 20, filters = {}) {
+  const query = {};
+  if (filters.deviceId) query.deviceId = filters.deviceId;
+  if (filters.runId) query.runId = filters.runId;
+
+  return AnomalyEvent.find(query).sort({ timestamp: -1 }).limit(limit).lean();
+}
+
+export async function getExperimentalRuns(deviceId) {
+  const match = deviceId ? { deviceId } : {};
+
+  return Measurement.aggregate([
+    { $match: match },
+    {
+      $group: {
+        _id: { runId: '$runId', deviceId: '$deviceId', source: '$source' },
+        totalReadings: { $sum: 1 },
+        anomaliesCount: {
+          $sum: { $cond: ['$analysis.isAnomaly', 1, 0] },
+        },
+        startedAt: { $min: '$timestamp' },
+        endedAt: { $max: '$timestamp' },
+      },
+    },
+    { $sort: { endedAt: -1 } },
+
+    { $limit: 50 },
+    {
+      $project: {
+        _id: 0,
+        runId: '$_id.runId',
+        deviceId: '$_id.deviceId',
+        source: '$_id.source',
+        totalReadings: 1,
+        anomaliesCount: 1,
+        startedAt: 1,
+        endedAt: 1,
+      },
+    },
+  ]);
 }
