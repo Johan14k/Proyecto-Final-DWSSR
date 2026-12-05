@@ -77,7 +77,7 @@ export async function saveTelemetryReading(payload) {
       config: primary.parameters,
       isAnomaly: primary.isAnomaly,
       score: primary.score,
-      label: primary.label,
+      label: primary.isAnomaly ? 'anomaly' : 'normal',
     },
   });
 
