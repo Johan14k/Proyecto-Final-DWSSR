@@ -1,0 +1,17 @@
+{
+  "deviceId": "bomba-01",
+  "runId": "run-recorded-contingencia-01",
+  "intervalMs": 1200,
+  "samples": [
+    { "current": 1.46, "vibration": 0.34, "temperature": 34.4 },
+    { "current": 1.51, "vibration": 0.36, "temperature": 34.6 },
+    { "current": 1.48, "vibration": 0.33, "temperature": 34.5 },
+    { "current": 1.44, "vibration": 0.35, "temperature": 34.7 },
+    { "current": 1.50, "vibration": 0.37, "temperature": 34.8 },
+    { "current": 1.47, "vibration": 0.34, "temperature": 34.6 },
+    { "current": 2.95, "vibration": 1.24, "temperature": 46.8 },
+    { "current": 3.12, "vibration": 1.38, "temperature": 49.2 },
+    { "current": 1.52, "vibration": 0.39, "temperature": 36.1 },
+    { "current": 1.45, "vibration": 0.35, "temperature": 35.0 }
+  ]
+}
