@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :root {
   --bg: #0b0f17;
   --surface: #121826;
@@ -393,4 +395,69 @@ body {
   .alerts-card {
     grid-column: span 12;
   }
+}
+/* --- Ajustes de espaciado y contraste (Tailwind v4 + Modo claro/oscuro) --- */
+#sse-badge,
+#source-badge {
+  padding: 0.35rem 0.75rem;
+}
+
+#replay-banner:not(.hidden) {
+  display: flex;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+}
+
+#run-select {
+  padding: 0.45rem 0.8rem;
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.card .grid > div {
+  padding: 0.9rem 1rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+#det-threshold-badge,
+#det-mad-badge,
+#det-ewma-badge {
+  padding: 0.2rem 0.6rem;
+}
+
+table thead th,
+#history-tbody td {
+  padding: 0.55rem 0.75rem;
+}
+
+/* Contraste reforzado en Modo claro */
+html[data-theme='light'] #sse-badge {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+html[data-theme='light'] #source-badge {
+  color: #3730a3;
+  background: rgba(99, 102, 241, 0.14);
+  border-color: rgba(99, 102, 241, 0.4);
+}
+
+html[data-theme='light'] #replay-banner {
+  color: #92400e;
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(217, 119, 6, 0.5);
+}
+
+html[data-theme='light'] .card .grid > div span:first-child {
+  color: #1e293b;
+}
+
+html[data-theme='light'] #det-threshold-badge,
+html[data-theme='light'] #det-mad-badge,
+html[data-theme='light'] #det-ewma-badge {
+  color: #0f172a;
 }
