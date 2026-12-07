@@ -1,4 +1,3 @@
-
 import './style.css';
 import Chart from 'chart.js/auto';
 
@@ -6,20 +5,32 @@ const themeToggleBtn = document.getElementById('theme-toggle');
 const refreshBtn = document.getElementById('refresh-btn');
 const deviceBadge = document.getElementById('device-badge');
 const deviceStatusText = document.getElementById('device-status-text');
+const deviceNameLabel = document.getElementById('device-name-label');
 
 const sseBadge = document.getElementById('sse-badge');
 const sseStatusText = document.getElementById('sse-status-text');
 const sourceBadge = document.getElementById('source-badge');
 const replayBanner = document.getElementById('replay-banner');
 
+const pumpOnBtn = document.getElementById('pump-on-btn');
+const pumpOffBtn = document.getElementById('pump-off-btn');
+const pumpStatusBadge = document.getElementById('pump-status-badge');
+const pumpFeedback = document.getElementById('pump-feedback');
+const pumpFlowChip = document.getElementById('pump-flow-chip');
+
 const runSelect = document.getElementById('run-select');
 const runMetaChip = document.getElementById('run-meta-chip');
 
 const kpiCurrent = document.getElementById('kpi-current');
+const kpiCurrentState = document.getElementById('kpi-current-state');
 const kpiCurrentMeta = document.getElementById('kpi-current-meta');
+
 const kpiVibration = document.getElementById('kpi-vibration');
+const kpiVibrationState = document.getElementById('kpi-vibration-state');
 const kpiVibrationMeta = document.getElementById('kpi-vibration-meta');
+
 const kpiTemperature = document.getElementById('kpi-temperature');
+const kpiTemperatureState = document.getElementById('kpi-temperature-state');
 const kpiTemperatureMeta = document.getElementById('kpi-temperature-meta');
 
 const chartCount = document.getElementById('chart-count');
@@ -33,12 +44,19 @@ const alertsList = document.getElementById('alerts-list');
 const alertsCount = document.getElementById('alerts-count');
 const historyTbody = document.getElementById('history-tbody');
 const historyCountChip = document.getElementById('history-count-chip');
-const detectorActiveChip = document.getElementById('detector-active-chip');
+const detectorSummaryChip = document.getElementById('detector-summary-chip');
 
 let selectedRunId = '';
 let currentMeasurements = [];
 let currentAnomalies = [];
 const knownRunIds = new Set();
+
+// Límites de referencia visuales para etiquetas simples
+const SAFE_LIMITS = {
+  current: 2.2,
+  vibration: 0.9,
+  temperature: 42.0,
+};
 
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
@@ -53,6 +71,52 @@ themeToggleBtn.addEventListener('click', () => {
   applyTheme(current === 'dark' ? 'light' : 'dark');
 });
 
+// --- Control de la bomba (Encender / Apagar) ---
+function updatePumpBadge(isOn, powerPct = null) {
+  if (isOn) {
+    const pctText = powerPct !== null ? ` (${powerPct}%)` : '';
+    pumpStatusBadge.textContent = `Encendida${pctText}`;
+    pumpStatusBadge.className =
+      'rounded-full border border-emerald-500/50 bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-500';
+  } else {
+    pumpStatusBadge.textContent = 'Apagada';
+    pumpStatusBadge.className =
+      'rounded-full border border-rose-500/50 bg-rose-500/20 px-3 py-1 text-xs font-bold text-rose-500';
+  }
+}
+
+async function sendPumpAction(action) {
+  pumpOnBtn.disabled = true;
+  pumpOffBtn.disabled = true;
+  pumpFeedback.textContent = action === 'on' ? 'Enviando encendido...' : 'Enviando apagado...';
+
+  try {
+    const res = await fetch('/api/pump', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action }),
+    });
+    const data = await res.json();
+
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || 'No se pudo enviar la orden');
+    }
+
+    updatePumpBadge(action === 'on', data.power);
+    pumpFeedback.textContent =
+      action === 'on' ? 'Orden enviada: bomba encendida.' : 'Orden enviada: bomba apagada.';
+  } catch (err) {
+    pumpFeedback.textContent = `Error: ${err.message}`;
+  } finally {
+    pumpOnBtn.disabled = false;
+    pumpOffBtn.disabled = false;
+  }
+}
+
+pumpOnBtn.addEventListener('click', () => sendPumpAction('on'));
+pumpOffBtn.addEventListener('click', () => sendPumpAction('off'));
+
+// --- Gráfica con Chart.js (doble eje) ---
 const ctx = document.getElementById('telemetryChart').getContext('2d');
 const telemetryChart = new Chart(ctx, {
   type: 'line',
@@ -119,6 +183,7 @@ const telemetryChart = new Chart(ctx, {
 });
 
 function formatTime(iso) {
+  if (!iso) return '--:--:--';
   return new Date(iso).toLocaleTimeString('es-MX', {
     hour: '2-digit',
     minute: '2-digit',
@@ -126,9 +191,45 @@ function formatTime(iso) {
   });
 }
 
+function formatNum(value, decimals = 2) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(decimals) : null;
+}
+
 function getDateKey(dateInput) {
   const d = new Date(dateInput);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function translateVariableNames(vars = []) {
+  const map = {
+    current: 'corriente',
+    vibration: 'vibración',
+    temperature: 'temperatura',
+    flow: 'flujo',
+  };
+  return vars.map((v) => map[v] || v);
+}
+
+function humanizeDetectorReason(result) {
+  if (!result) return 'Esperando lectura...';
+  if (result.label === 'warming_up') return 'Recopilando las primeras lecturas para calibrarse.';
+  if (!result.isAnomaly) return 'Todas las lecturas se mantienen dentro de lo normal.';
+
+  const affected = translateVariableNames(result.affectedVariables || []);
+  if (affected.length > 0) {
+    return `Se detectó un pico fuera de lo normal en: ${affected.join(', ')}.`;
+  }
+
+  const raw = String(result.reason || '');
+  const found = [];
+  if (raw.includes('current')) found.push('corriente');
+  if (raw.includes('vibration')) found.push('vibración');
+  if (raw.includes('temperature')) found.push('temperatura');
+  if (found.length > 0) {
+    return `Valores elevados en: ${found.join(', ')}.`;
+  }
+  return 'Comportamiento fuera de lo habitual en el motor.';
 }
 
 function updateDeviceStatus(status) {
@@ -140,57 +241,94 @@ function updateDeviceStatus(status) {
 function updateSourceBadge(source) {
   const src = source || 'simulator';
   const labels = {
-    hardware: 'Hardware físico',
+    esp32: 'ESP32 físico',
+    hardware: 'ESP32 físico',
     simulator: 'Simulador',
-    recorded: 'Reproducción grabada',
+    recorded: 'Grabación',
   };
   sourceBadge.textContent = `Origen: ${labels[src] || src}`;
 
   if (src === 'recorded') {
     replayBanner.classList.remove('hidden');
     sourceBadge.className =
-      'inline-flex items-center rounded-full border border-amber-400/60 bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-200';
-  } else if (src === 'hardware') {
+      'inline-flex items-center rounded-full border border-amber-400/60 bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-500';
+  } else if (src === 'hardware' || src === 'esp32') {
     replayBanner.classList.add('hidden');
     sourceBadge.className =
-      'inline-flex items-center rounded-full border border-emerald-400/60 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-200';
+      'inline-flex items-center rounded-full border border-emerald-500/60 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-500';
   } else {
     replayBanner.classList.add('hidden');
     sourceBadge.className =
-      'inline-flex items-center rounded-full border border-indigo-400/50 bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-200';
+      'inline-flex items-center rounded-full border border-indigo-400/50 bg-indigo-500/15 px-3 py-1 text-xs font-semibold text-indigo-400';
+  }
+}
+
+function updateKpiCard(valueEl, stateEl, metaEl, rawVal, unit, limit, timeStr) {
+  const numStr = formatNum(rawVal, 2);
+  if (numStr === null) {
+    valueEl.textContent = `-- ${unit}`;
+    stateEl.textContent = 'Sin dato';
+    stateEl.className = 'chip';
+    metaEl.textContent = `Última lectura: ${timeStr}`;
+    return;
+  }
+
+  const isHigh = Number(rawVal) > limit;
+  valueEl.textContent = `${numStr} ${unit}`;
+
+  if (isHigh) {
+    stateEl.textContent = 'Alto';
+    stateEl.className = 'rounded-full px-2.5 py-0.5 text-xs font-bold bg-rose-500/20 text-rose-500 border border-rose-500/40';
+    metaEl.textContent = `Por arriba de lo normal (${limit} ${unit}) · ${timeStr}`;
+  } else {
+    stateEl.textContent = 'Normal';
+    stateEl.className = 'rounded-full px-2.5 py-0.5 text-xs font-bold bg-emerald-500/20 text-emerald-500 border border-emerald-500/40';
+    metaEl.textContent = `Dentro de lo normal · ${timeStr}`;
   }
 }
 
 function renderDetectorCard(prefix, result) {
   const badge = document.getElementById(`det-${prefix}-badge`);
-  const scoreEl = document.getElementById(`det-${prefix}-score`);
+  const statusEl = document.getElementById(`det-${prefix}-status`);
   const reasonEl = document.getElementById(`det-${prefix}-reason`);
   if (!result || !badge) return;
 
   if (result.isAnomaly) {
-    badge.textContent = 'ANOMALÍA';
-    badge.className = 'rounded-full px-2 py-0.5 text-xs font-semibold bg-rose-500/25 text-rose-300 border border-rose-500/40';
+    badge.textContent = 'ALERTA';
+    badge.className = 'rounded-full px-2.5 py-0.5 text-xs font-bold bg-rose-500/20 text-rose-500 border border-rose-500/40';
+    statusEl.textContent = 'Pico detectado';
   } else if (result.label === 'warming_up') {
-    badge.textContent = 'CALENTANDO';
-    badge.className = 'rounded-full px-2 py-0.5 text-xs font-semibold bg-amber-500/20 text-amber-300';
+    badge.textContent = 'CALIBRANDO';
+    badge.className = 'rounded-full px-2.5 py-0.5 text-xs font-bold bg-amber-500/20 text-amber-500';
+    statusEl.textContent = 'Aprendiendo base';
   } else {
     badge.textContent = 'NORMAL';
-    badge.className = 'rounded-full px-2 py-0.5 text-xs font-semibold bg-emerald-500/20 text-emerald-300';
+    badge.className = 'rounded-full px-2.5 py-0.5 text-xs font-bold bg-emerald-500/20 text-emerald-500';
+    statusEl.textContent = 'Todo estable';
   }
 
-  scoreEl.textContent = `Score: ${result.score ?? 0}`;
-  reasonEl.textContent = result.reason || 'Sin observaciones';
+  reasonEl.textContent = humanizeDetectorReason(result);
   reasonEl.title = result.reason || '';
 }
 
-function renderDetectorComparison(comparison, primaryAlgorithm) {
+function renderDetectorComparison(comparison) {
   if (!comparison) return;
-  if (primaryAlgorithm) {
-    detectorActiveChip.textContent = `Principal: ${primaryAlgorithm}`;
-  }
   renderDetectorCard('threshold', comparison.threshold);
   renderDetectorCard('mad', comparison.mad_window);
   renderDetectorCard('ewma', comparison.ewma);
+
+  const list = [comparison.threshold, comparison.mad_window, comparison.ewma].filter(Boolean);
+  const alertsCountNow = list.filter((r) => r.isAnomaly).length;
+
+  if (alertsCountNow > 0) {
+    detectorSummaryChip.textContent = `⚠️ Alerta (${alertsCountNow} de ${list.length} detectores)`;
+    detectorSummaryChip.className =
+      'rounded-full px-3 py-1 text-xs font-bold bg-rose-500/20 text-rose-500 border border-rose-500/40';
+  } else {
+    detectorSummaryChip.textContent = '✅ Motor funcionando normal';
+    detectorSummaryChip.className =
+      'rounded-full px-3 py-1 text-xs font-bold bg-emerald-500/20 text-emerald-500 border border-emerald-500/40';
+  }
 }
 
 function renderDaysHeatmap(measurements, anomalies) {
@@ -220,11 +358,11 @@ function renderDaysHeatmap(measurements, anomalies) {
     const anom = anomaliesByDay.get(key);
     if (anom) {
       cell.classList.add(anom.critical > 0 ? 'crit' : 'warn');
-      cell.title = `${key}: ${anom.count} anomalía(s) detectada(s)`;
+      cell.title = `${key}: ${anom.count} alerta(s)`;
     } else if (daysWithData.has(key)) {
       cell.classList.add('ok');
       cleanDays += 1;
-      cell.title = `${key}: Operación sin problemas`;
+      cell.title = `${key}: Sin problemas`;
     } else {
       cell.title = `${key}: Sin registros`;
     }
@@ -239,24 +377,23 @@ function renderAlerts(anomalies) {
   alertsCount.textContent = `${anomalies.length} eventos`;
 
   if (!anomalies.length) {
-    alertsList.innerHTML = '<li class="empty-state">Sin anomalías registradas en esta vista.</li>';
+    alertsList.innerHTML = '<li class="empty-state">Sin alertas registradas en esta vista.</li>';
     return;
   }
 
   alertsList.innerHTML = anomalies
-    .slice(0, 12)
+    .slice(0, 10)
     .map((a) => {
       const sev = a.result?.severity || 'critical';
-      const score = a.result?.score ?? '--';
-      const algo = a.algorithm || 'detector';
-      const vars = (a.result?.affectedVariables || []).join(', ');
+      const vars = translateVariableNames(a.result?.affectedVariables || []).join(', ');
+      const label = vars ? `Pico en ${vars}` : 'Lectura fuera de lo normal';
       return `
         <li class="alert-item ${sev}">
           <div class="alert-top">
-            <span>${a.deviceId} · ${algo} (score: ${score})</span>
+            <span>⚠️ ${label}</span>
             <span>${formatTime(a.timestamp)}</span>
           </div>
-          <div class="alert-reason">${vars ? `Variables: ${vars} — ` : ''}${a.result?.reason || ''}</div>
+          <div class="alert-reason">${humanizeDetectorReason({ ...a.result, isAnomaly: true })}</div>
         </li>
       `;
     })
@@ -265,31 +402,39 @@ function renderAlerts(anomalies) {
 
 function renderHistoryTable(measurements) {
   const rows = measurements.slice(0, 15);
-  historyCountChip.textContent = `Mostrando ${rows.length} de ${measurements.length} lecturas`;
+  historyCountChip.textContent = `Últimas ${rows.length} lecturas`;
 
   if (!rows.length) {
-    historyTbody.innerHTML = '<tr><td colspan="9" class="py-4 text-center opacity-70">Sin lecturas en esta corrida.</td></tr>';
+    historyTbody.innerHTML = '<tr><td colspan="6" class="py-4 text-center opacity-70">Sin lecturas en esta corrida.</td></tr>';
     return;
   }
+
+  const sourceLabels = {
+    esp32: 'ESP32',
+    hardware: 'ESP32',
+    simulator: 'Simulador',
+    recorded: 'Grabación',
+  };
 
   historyTbody.innerHTML = rows
     .map((m) => {
       const isAnom = Boolean(m.analysis?.isAnomaly);
       const statusHtml = isAnom
-        ? '<span class="rounded-full bg-rose-500/20 px-2 py-0.5 font-semibold text-rose-300">Anomalía</span>'
-        : '<span class="rounded-full bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-300">Normal</span>';
+        ? '<span class="rounded-full bg-rose-500/20 px-2 py-0.5 font-semibold text-rose-500">Alerta</span>'
+        : '<span class="rounded-full bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-500">Normal</span>';
+
+      const cur = formatNum(m.readings?.current) ?? '--';
+      const vib = formatNum(m.readings?.vibration) ?? '--';
+      const tmp = formatNum(m.readings?.temperature) ?? '--';
 
       return `
-        <tr class="hover:bg-slate-800/30">
+        <tr class="hover:bg-slate-500/10">
           <td class="py-2 pr-3 font-mono">${formatTime(m.timestamp)}</td>
-          <td class="py-2 pr-3 font-mono opacity-80">${m.runId || '--'}</td>
-          <td class="py-2 pr-3">${m.readings.current} ${m.units?.current || 'A'}</td>
-          <td class="py-2 pr-3">${m.readings.vibration} ${m.units?.vibration || 'g'}</td>
-          <td class="py-2 pr-3">${m.readings.temperature} °${m.units?.temperature || 'C'}</td>
-          <td class="py-2 pr-3 font-mono">${m.analysis?.algorithm || '--'}</td>
-          <td class="py-2 pr-3 font-mono">${m.analysis?.score ?? 0}</td>
+          <td class="py-2 pr-3 font-semibold">${cur} A</td>
+          <td class="py-2 pr-3 font-semibold">${vib} g</td>
+          <td class="py-2 pr-3 font-semibold">${tmp} °C</td>
           <td class="py-2 pr-3">${statusHtml}</td>
-          <td class="py-2 opacity-80">${m.source || 'simulator'}</td>
+          <td class="py-2 opacity-80">${sourceLabels[m.source] || m.source || 'Simulador'}</td>
         </tr>
       `;
     })
@@ -301,23 +446,61 @@ function renderMeasurementsUI() {
     const latest = currentMeasurements[0];
     const timeStr = formatTime(latest.timestamp);
 
+    if (latest.deviceId) {
+      deviceNameLabel.textContent = latest.deviceId;
+    }
+
     updateSourceBadge(latest.source);
 
-    kpiCurrent.textContent = `${latest.readings.current} A`;
-    kpiCurrentMeta.textContent = `Última lectura: ${timeStr}`;
+    updateKpiCard(
+      kpiCurrent,
+      kpiCurrentState,
+      kpiCurrentMeta,
+      latest.readings?.current,
+      'A',
+      SAFE_LIMITS.current,
+      timeStr
+    );
 
-    kpiVibration.textContent = `${latest.readings.vibration} g`;
-    kpiVibrationMeta.textContent = `Última lectura: ${timeStr}`;
+    updateKpiCard(
+      kpiVibration,
+      kpiVibrationState,
+      kpiVibrationMeta,
+      latest.readings?.vibration,
+      'g',
+      SAFE_LIMITS.vibration,
+      timeStr
+    );
 
-    kpiTemperature.textContent = `${latest.readings.temperature} °C`;
-    kpiTemperatureMeta.textContent = `Última lectura: ${timeStr}`;
+    updateKpiCard(
+      kpiTemperature,
+      kpiTemperatureState,
+      kpiTemperatureMeta,
+      latest.readings?.temperature,
+      '°C',
+      SAFE_LIMITS.temperature,
+      timeStr
+    );
 
-    const ordered = [...currentMeasurements].reverse();
-    chartCount.textContent = `${ordered.length} muestras`;
-    telemetryChart.data.labels = ordered.map((m) => formatTime(m.timestamp));
-    telemetryChart.data.datasets[0].data = ordered.map((m) => m.readings.current);
-    telemetryChart.data.datasets[1].data = ordered.map((m) => m.readings.vibration);
-    telemetryChart.data.datasets[2].data = ordered.map((m) => m.readings.temperature);
+    // Si el ESP32 envía flujo o potencia PWM, lo mostramos en la barra de control
+    const flowStr = formatNum(latest.readings?.flow, 2);
+    if (flowStr !== null) {
+      pumpFlowChip.textContent = `Flujo: ${flowStr} L/min`;
+      pumpFlowChip.classList.remove('hidden');
+    }
+    if (typeof latest.readings?.pwm === 'number') {
+      updatePumpBadge(latest.readings.pwm > 0, latest.readings.pwm);
+    }
+
+    const validForChart = [...currentMeasurements]
+      .reverse()
+      .filter((m) => Number.isFinite(Number(m.readings?.current)));
+
+    chartCount.textContent = `${validForChart.length} muestras`;
+    telemetryChart.data.labels = validForChart.map((m) => formatTime(m.timestamp));
+    telemetryChart.data.datasets[0].data = validForChart.map((m) => Number(m.readings.current));
+    telemetryChart.data.datasets[1].data = validForChart.map((m) => Number(m.readings.vibration));
+    telemetryChart.data.datasets[2].data = validForChart.map((m) => Number(m.readings.temperature));
     telemetryChart.update();
 
     const normalCount = currentMeasurements.filter((m) => !m.analysis?.isAnomaly).length;
@@ -325,7 +508,7 @@ function renderMeasurementsUI() {
     const circumference = 2 * Math.PI * 48;
     healthRing.style.strokeDashoffset = circumference - (pct / 100) * circumference;
     healthPercent.textContent = `${pct}%`;
-    healthSummary.textContent = `${normalCount} de ${currentMeasurements.length} lecturas normales`;
+    healthSummary.textContent = `${normalCount} de ${currentMeasurements.length} lecturas recientes normales`;
   }
 
   renderDaysHeatmap(currentMeasurements, currentAnomalies);
@@ -347,13 +530,13 @@ async function loadRunsList() {
       knownRunIds.add(r.runId);
       const opt = document.createElement('option');
       opt.value = r.runId;
-      opt.textContent = `${r.runId} · ${r.source} (${r.totalReadings} lect. / ${r.anomaliesCount} anom.)`;
+      opt.textContent = `${r.runId} (${r.totalReadings} lecturas · ${r.anomaliesCount} alertas)`;
       runSelect.appendChild(opt);
     }
 
     runSelect.value = prevValue;
   } catch (err) {
-    console.error('Error al cargar corridas históricas:', err);
+    console.error('Error al cargar historial:', err);
   }
 }
 
@@ -381,16 +564,16 @@ async function fetchDashboardData() {
 
     const compSnapshot = (compJson.data || [])[0];
     if (compSnapshot?.comparison) {
-      renderDetectorComparison(compSnapshot.comparison, compSnapshot.primary?.algorithm);
+      renderDetectorComparison(compSnapshot.comparison);
     }
 
     currentMeasurements = measJson.data || [];
     currentAnomalies = anomJson.data || [];
-    runMetaChip.textContent = selectedRunId ? `Historial: ${selectedRunId}` : 'Modo en vivo (SSE)';
+    runMetaChip.textContent = selectedRunId ? `Historial: ${selectedRunId}` : 'En vivo';
 
     renderMeasurementsUI();
   } catch (err) {
-    console.error('Error al actualizar el dashboard:', err);
+    console.error('Error al actualizar el panel:', err);
   }
 }
 
@@ -398,9 +581,9 @@ function connectSSE() {
   const source = new EventSource('/api/telemetry/stream');
 
   source.addEventListener('connected', (event) => {
-    sseStatusText.textContent = 'SSE en vivo';
+    sseStatusText.textContent = 'En vivo';
     sseBadge.className =
-      'inline-flex items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-300';
+      'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/50 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-500';
 
     const payload = JSON.parse(event.data);
     const dev = (payload.devices || [])[0];
@@ -408,7 +591,7 @@ function connectSSE() {
 
     const comp = (payload.comparisons || [])[0];
     if (comp?.comparison) {
-      renderDetectorComparison(comp.comparison, comp.primary?.algorithm);
+      renderDetectorComparison(comp.comparison);
     }
   });
 
@@ -422,11 +605,17 @@ function connectSSE() {
     const { measurement, anomalyEvent, comparison } = JSON.parse(event.data);
 
     if (comparison) {
-      renderDetectorComparison(comparison, measurement?.analysis?.algorithm);
+      renderDetectorComparison(comparison);
     }
 
     if (measurement?.runId && !knownRunIds.has(measurement.runId)) {
       loadRunsList();
+    }
+
+    // Respaldo automático si una trama llegara sin lecturas numéricas
+    if (!Number.isFinite(Number(measurement?.readings?.current))) {
+      fetchDashboardData();
+      return;
     }
 
     if (!selectedRunId || selectedRunId === measurement.runId) {
@@ -439,9 +628,9 @@ function connectSSE() {
   });
 
   source.onerror = () => {
-    sseStatusText.textContent = 'SSE reconectando...';
+    sseStatusText.textContent = 'Reconectando...';
     sseBadge.className =
-      'inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300';
+      'inline-flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-500';
   };
 }
 

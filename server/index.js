@@ -5,7 +5,7 @@ import mongoose from 'mongoose';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
-import { connectMqtt, getMqttStatus } from './config/mqtt.js';
+import { connectMqtt, getMqttStatus, publishPumpCommand } from './config/mqtt.js';
 import {
   telemetryEvents,
   getLatestMeasurements,
@@ -34,6 +34,28 @@ app.get('/api/health', (req, res) => {
   });
 });
 
+app.post('/api/pump', (req, res) => {
+  try {
+    const { action, power } = req.body || {};
+    let targetPower = 0;
+
+    if (typeof power === 'number') {
+      targetPower = power;
+    } else if (action === 'on') {
+      targetPower = 100; // Puedes bajarlo a 70 u 80 si la bomba salpica mucho
+    } else if (action === 'off') {
+      targetPower = 0;
+    } else {
+      return res.status(400).json({ ok: false, error: 'Envía action: "on" o "off"' });
+    }
+
+    const appliedPower = publishPumpCommand(targetPower);
+    res.json({ ok: true, power: appliedPower, state: appliedPower > 0 ? 'on' : 'off' });
+  } catch (error) {
+    res.status(503).json({ ok: false, error: error.message });
+  }
+});
+
 app.get('/api/telemetry/stream', (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -51,7 +73,19 @@ app.get('/api/telemetry/stream', (req, res) => {
     timestamp: new Date().toISOString(),
   });
 
-  const onTelemetry = (payload) => sendEvent('telemetry', payload);
+  const onTelemetry = (payload) => {
+    let safePayload = payload;
+    if (payload?.measurement) {
+      const m = payload.measurement;
+      const plain =
+        typeof m.toObject === 'function' ? m.toObject({ flattenMaps: true }) : { ...m };
+      if (plain.readings instanceof Map) plain.readings = Object.fromEntries(plain.readings);
+      if (plain.units instanceof Map) plain.units = Object.fromEntries(plain.units);
+      safePayload = { ...payload, measurement: plain };
+    }
+    sendEvent('telemetry', safePayload);
+  };
+
   const onStatus = (payload) => sendEvent('status', payload);
 
   telemetryEvents.on('telemetry', onTelemetry);

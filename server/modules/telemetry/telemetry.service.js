@@ -35,6 +35,19 @@ export function validateTelemetryPayload(payload) {
   }
 }
 
+function normalizePumpOffAnalysis(analysisObj) {
+  if (!analysisObj || typeof analysisObj !== 'object') return analysisObj;
+  return {
+    ...analysisObj,
+    isAnomaly: false,
+    score: 0,
+    label: 'normal',
+    severity: 'normal',
+    affectedVariables: [],
+    reason: 'Bomba apagada en reposo',
+  };
+}
+
 export async function saveTelemetryReading(payload) {
   validateTelemetryPayload(payload);
 
@@ -51,7 +64,27 @@ export async function saveTelemetryReading(payload) {
   };
   const source = payload.meta?.source || 'simulator';
 
-  const { primary, comparison } = analyzeTelemetry(payload.deviceId, readings);
+  const rawAnalysis = analyzeTelemetry(payload.deviceId, readings);
+  let primary = rawAnalysis.primary;
+  let comparison = rawAnalysis.comparison;
+
+  // Si la bomba está apagada (PWM 0 o reposo sin carga), no disparamos alertas falsas
+  const isPumpOff =
+    payload.readings.pwm === 0 ||
+    (payload.readings.pwm === undefined &&
+      readings.current < 0.12 &&
+      readings.vibration < 0.08);
+
+  if (isPumpOff) {
+    primary = normalizePumpOffAnalysis(primary);
+    if (comparison && typeof comparison === 'object') {
+      comparison = {
+        threshold: normalizePumpOffAnalysis(comparison.threshold),
+        mad_window: normalizePumpOffAnalysis(comparison.mad_window),
+        ewma: normalizePumpOffAnalysis(comparison.ewma),
+      };
+    }
+  }
 
   const snapshot = {
     deviceId: payload.deviceId,

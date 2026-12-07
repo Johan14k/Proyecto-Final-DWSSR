@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="es" data-theme="dark">
   <head>
@@ -10,10 +9,10 @@
     <div class="app-shell">
       <div
         id="replay-banner"
-        class="hidden mb-4 rounded-xl border border-amber-400/60 bg-amber-500/15 px-4 py-3 text-sm font-semibold text-amber-200 flex items-center justify-between gap-3"
+        class="hidden mb-4 rounded-xl border border-amber-400/60 bg-amber-500/15 px-4 py-3 text-sm font-semibold text-amber-300 flex items-center justify-between gap-3"
       >
-        <span>⚠️ MODO REPRODUCCIÓN DE DATOS GRABADOS (Plan de contingencia — no corresponde a adquisición física en vivo)</span>
-        <span class="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs uppercase tracking-wide">recorded</span>
+        <span>⚠️ Modo reproducción de datos grabados (respaldo, no es lectura física en vivo)</span>
+        <span class="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs uppercase tracking-wide">Grabación</span>
       </div>
 
       <header class="topbar">
@@ -21,22 +20,22 @@
           <div class="brand-icon">⚡</div>
           <div>
             <h1>Panel de Operaciones IoT</h1>
-            <p class="subtitle">Monitoreo estadístico en tiempo real · <strong>bomba-01</strong></p>
+            <p class="subtitle">Monitoreo en tiempo real · <strong id="device-name-label">bomba-01</strong></p>
           </div>
         </div>
 
         <div class="topbar-actions flex flex-wrap items-center gap-2">
           <span
             id="sse-badge"
-            class="inline-flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-300"
+            class="inline-flex items-center gap-1.5 rounded-full border border-sky-400/40 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-400"
           >
             <span class="h-2 w-2 rounded-full bg-sky-400 animate-pulse"></span>
-            <span id="sse-status-text">SSE conectando...</span>
+            <span id="sse-status-text">Conectando...</span>
           </span>
 
           <span
             id="source-badge"
-            class="inline-flex items-center rounded-full border border-slate-500/40 bg-slate-500/15 px-3 py-1 text-xs font-semibold text-slate-200"
+            class="inline-flex items-center rounded-full border border-slate-500/40 bg-slate-500/15 px-3 py-1 text-xs font-semibold"
           >
             Origen: --
           </span>
@@ -51,26 +50,56 @@
         </div>
       </header>
 
+      <!-- Control directo de la bomba (MOSFET GPIO 18) -->
+      <section class="card mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-bold text-sm">Control de la bomba:</span>
+          <span
+            id="pump-status-badge"
+            class="rounded-full border border-slate-500/40 bg-slate-500/15 px-3 py-1 text-xs font-semibold"
+          >
+            Estado: Sin cambios
+          </span>
+          <span id="pump-flow-chip" class="chip hidden">Flujo: -- L/min</span>
+          <span id="pump-feedback" class="text-xs opacity-80"></span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="pump-on-btn"
+            class="rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition px-4 py-2 text-sm font-bold text-white cursor-pointer"
+          >
+            ▶ Encender bomba
+          </button>
+          <button
+            id="pump-off-btn"
+            class="rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-95 transition px-4 py-2 text-sm font-bold text-white cursor-pointer"
+          >
+            ⏹ Apagar bomba
+          </button>
+        </div>
+      </section>
+
       <section class="card mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div class="flex flex-wrap items-center gap-2">
           <label for="run-select" class="text-xs font-semibold uppercase tracking-wider opacity-80">
-            Corrida experimental (Historial MongoDB):
+            Historial guardado:
           </label>
           <select
             id="run-select"
-            class="rounded-lg border border-slate-600/60 bg-slate-900/80 px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none"
+            class="rounded-lg border border-slate-500/50 bg-slate-900/80 px-3 py-1.5 text-sm text-slate-100 focus:border-emerald-400 focus:outline-none"
           >
             <option value="">🟢 En vivo (últimas 40 lecturas)</option>
           </select>
         </div>
-        <span id="run-meta-chip" class="chip">Modo en vivo (SSE)</span>
+        <span id="run-meta-chip" class="chip">En vivo</span>
       </section>
 
       <main class="dashboard-grid">
         <section class="card kpi-card">
           <div class="card-header">
             <span class="card-title">Corriente</span>
-            <span class="chip">Amperios (A)</span>
+            <span id="kpi-current-state" class="chip">Esperando</span>
           </div>
           <div class="kpi-value" id="kpi-current">-- A</div>
           <div class="kpi-meta" id="kpi-current-meta">Esperando lecturas...</div>
@@ -79,7 +108,7 @@
         <section class="card kpi-card">
           <div class="card-header">
             <span class="card-title">Vibración</span>
-            <span class="chip">Gravedad (g)</span>
+            <span id="kpi-vibration-state" class="chip">Esperando</span>
           </div>
           <div class="kpi-value" id="kpi-vibration">-- g</div>
           <div class="kpi-meta" id="kpi-vibration-meta">Esperando lecturas...</div>
@@ -88,7 +117,7 @@
         <section class="card kpi-card">
           <div class="card-header">
             <span class="card-title">Temperatura</span>
-            <span class="chip">Celsius (°C)</span>
+            <span id="kpi-temperature-state" class="chip">Esperando</span>
           </div>
           <div class="kpi-value" id="kpi-temperature">-- °C</div>
           <div class="kpi-meta" id="kpi-temperature-meta">Esperando lecturas...</div>
@@ -96,42 +125,42 @@
 
         <section class="card" style="grid-column: 1 / -1;">
           <div class="card-header">
-            <span class="card-title">Comparativo de Detectores en JavaScript (Misma Lectura)</span>
-            <span class="chip" id="detector-active-chip">Principal: mad_window</span>
+            <span class="card-title">Diagnóstico automático del motor</span>
+            <span class="chip" id="detector-summary-chip">Analizando...</span>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-2">
-            <div class="rounded-xl border border-slate-700/60 bg-slate-900/40 p-3">
+            <div class="rounded-xl border border-slate-500/30 p-3">
               <div class="flex items-center justify-between mb-1">
-                <span class="text-xs font-bold uppercase tracking-wide text-slate-300">1. Umbrales Fijos (Base)</span>
-                <span id="det-threshold-badge" class="rounded-full px-2 py-0.5 text-xs font-semibold bg-slate-700 text-slate-200">--</span>
+                <span class="text-xs font-bold uppercase tracking-wide opacity-80">1. Límites fijos</span>
+                <span id="det-threshold-badge" class="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-slate-500/20">--</span>
               </div>
-              <div class="text-lg font-bold" id="det-threshold-score">Score: --</div>
-              <p class="text-xs opacity-75 mt-1 truncate" id="det-threshold-reason">Esperando evaluación...</p>
+              <div class="text-base font-bold mt-1" id="det-threshold-status">Sin lecturas</div>
+              <p class="text-xs opacity-80 mt-1" id="det-threshold-reason">Revisa si un valor rebasa el límite seguro.</p>
             </div>
 
-            <div class="rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3">
+            <div class="rounded-xl border border-emerald-500/40 p-3">
               <div class="flex items-center justify-between mb-1">
-                <span class="text-xs font-bold uppercase tracking-wide text-emerald-300">2. Mediana-MAD (Ventana)</span>
-                <span id="det-mad-badge" class="rounded-full px-2 py-0.5 text-xs font-semibold bg-slate-700 text-slate-200">--</span>
+                <span class="text-xs font-bold uppercase tracking-wide text-emerald-500">2. Cambio brusco (Mediana)</span>
+                <span id="det-mad-badge" class="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-slate-500/20">--</span>
               </div>
-              <div class="text-lg font-bold" id="det-mad-score">Score: --</div>
-              <p class="text-xs opacity-75 mt-1 truncate" id="det-mad-reason">Esperando evaluación...</p>
+              <div class="text-base font-bold mt-1" id="det-mad-status">Sin lecturas</div>
+              <p class="text-xs opacity-80 mt-1" id="det-mad-reason">Compara contra el comportamiento reciente.</p>
             </div>
 
-            <div class="rounded-xl border border-sky-500/40 bg-sky-950/20 p-3">
+            <div class="rounded-xl border border-sky-500/40 p-3">
               <div class="flex items-center justify-between mb-1">
-                <span class="text-xs font-bold uppercase tracking-wide text-sky-300">3. EWMA (Derivas)</span>
-                <span id="det-ewma-badge" class="rounded-full px-2 py-0.5 text-xs font-semibold bg-slate-700 text-slate-200">--</span>
+                <span class="text-xs font-bold uppercase tracking-wide text-sky-500">3. Tendencia (EWMA)</span>
+                <span id="det-ewma-badge" class="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-slate-500/20">--</span>
               </div>
-              <div class="text-lg font-bold" id="det-ewma-score">Score: --</div>
-              <p class="text-xs opacity-75 mt-1 truncate" id="det-ewma-reason">Esperando evaluación...</p>
+              <div class="text-base font-bold mt-1" id="det-ewma-status">Sin lecturas</div>
+              <p class="text-xs opacity-80 mt-1" id="det-ewma-reason">Detecta subidas graduales fuera de lo normal.</p>
             </div>
           </div>
         </section>
 
         <section class="card chart-card">
           <div class="card-header">
-            <span class="card-title">Telemetría reciente</span>
+            <span class="card-title">Gráfica en tiempo real</span>
             <span class="chip" id="chart-count">0 muestras</span>
           </div>
           <div class="chart-wrap">
@@ -151,7 +180,7 @@
             </svg>
             <div class="donut-label">
               <span id="health-percent">--%</span>
-              <small>Sin fallas</small>
+              <small>Normal</small>
             </div>
           </div>
           <p class="health-summary" id="health-summary">Calculando estabilidad...</p>
@@ -165,45 +194,42 @@
           <div id="days-grid" class="days-grid"></div>
           <div class="heatmap-legend">
             <span><i class="swatch none"></i>Sin datos</span>
-            <span><i class="swatch ok"></i>Sin problemas</span>
-            <span><i class="swatch warn"></i>Advertencia</span>
-            <span><i class="swatch crit"></i>Crítico</span>
+            <span><i class="swatch ok"></i>Normal</span>
+            <span><i class="swatch warn"></i>Precaución</span>
+            <span><i class="swatch crit"></i>Alerta</span>
           </div>
         </section>
 
         <section class="card alerts-card">
           <div class="card-header">
-            <span class="card-title">Alertas de anomalía</span>
+            <span class="card-title">Alertas recientes</span>
             <span class="chip" id="alerts-count">0 eventos</span>
           </div>
           <ul id="alerts-list" class="alerts-list">
-            <li class="empty-state">Sin anomalías registradas todavía.</li>
+            <li class="empty-state">Sin alertas registradas todavía.</li>
           </ul>
         </section>
 
         <section class="card" style="grid-column: 1 / -1;">
           <div class="card-header">
-            <span class="card-title">Historial de mediciones almacenadas (MongoDB Atlas)</span>
+            <span class="card-title">Historial de lecturas guardadas (MongoDB)</span>
             <span class="chip" id="history-count-chip">Últimas 15 lecturas</span>
           </div>
           <div class="overflow-x-auto mt-2">
             <table class="w-full text-left text-xs border-collapse">
               <thead>
-                <tr class="border-b border-slate-700/60 opacity-75">
+                <tr class="border-b border-slate-500/40 opacity-75">
                   <th class="py-2 pr-3">Hora</th>
-                  <th class="py-2 pr-3">Corrida (runId)</th>
                   <th class="py-2 pr-3">Corriente</th>
                   <th class="py-2 pr-3">Vibración</th>
                   <th class="py-2 pr-3">Temperatura</th>
-                  <th class="py-2 pr-3">Algoritmo</th>
-                  <th class="py-2 pr-3">Score</th>
                   <th class="py-2 pr-3">Estado</th>
                   <th class="py-2">Origen</th>
                 </tr>
               </thead>
-              <tbody id="history-tbody" class="divide-y divide-slate-800/60">
+              <tbody id="history-tbody" class="divide-y divide-slate-500/20">
                 <tr>
-                  <td colspan="9" class="py-4 text-center opacity-70">Cargando historial desde MongoDB...</td>
+                  <td colspan="6" class="py-4 text-center opacity-70">Cargando historial desde MongoDB...</td>
                 </tr>
               </tbody>
             </table>

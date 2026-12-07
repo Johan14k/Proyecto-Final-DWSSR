@@ -461,3 +461,114 @@ html[data-theme='light'] #det-mad-badge,
 html[data-theme='light'] #det-ewma-badge {
   color: #0f172a;
 }
+
+/* ===== Panel de control de la bomba ===== */
+.pump-control-card {
+  margin: 16px 0;
+  padding: 20px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.pump-control-info {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pump-control-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.pump-control-title {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.pump-control-subtitle {
+  font-size: 0.78rem;
+  opacity: 0.7;
+}
+
+.pump-control-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.pump-feedback-text {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.pump-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.pump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 175px;
+  padding: 12px 22px;
+  border-radius: 12px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+}
+
+.pump-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.pump-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.pump-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.pump-btn-icon {
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
+.pump-btn-on {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  border-color: rgba(55, 255, 139, 0.45);
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.28);
+}
+
+.pump-btn-on:hover:not(:disabled) {
+  background: linear-gradient(135deg, #16d194, #059669);
+  box-shadow: 0 6px 20px rgba(55, 255, 139, 0.35);
+}
+
+.pump-btn-off {
+  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  color: #ffffff;
+  border-color: rgba(251, 113, 133, 0.45);
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.25);
+}
+
+.pump-btn-off:hover:not(:disabled) {
+  background: linear-gradient(135deg, #fb5570, #e11d48);
+  box-shadow: 0 6px 20px rgba(244, 63, 94, 0.35);
+} 
