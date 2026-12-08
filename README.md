@@ -74,3 +74,22 @@ Diseñar, construir y evaluar un prototipo que monitoree en tiempo real el funci
 | ✅ | **test** | Creación, actualización o corrección de pruebas. |
 | 🔧 | **chore** | Tareas de mantenimiento, actualización de dependencias o configuración. |
 | ⏪ | **revert** | Revierte el código a un estado de un commit anterior. |
+---
+
+## Actualización: Control Remoto, Firmware ESP32 y Reinicio de Vista
+
+### Control bidireccional de la bomba (MQTT + API)
+- **Tópico de comandos:** `motor/bomba-01-johan/comando` (acepta `ON`, `OFF` o porcentaje `0-100`).
+- **Endpoint backend:** `POST /api/pump` para enviar órdenes desde el panel web.
+- **Lógica de reposo:** Cuando la bomba está apagada (`pwm === 0`), el sistema omite alertas falsas y mantiene el diagnóstico en estado normal sin afectar la salud del motor.
+- **Botón `↻ Reiniciar`:** Limpia en vivo la gráfica, tarjetas y alertas en pantalla para iniciar demostraciones desde cero sin borrar el historial respaldado en MongoDB Atlas.
+
+### Firmware físico (`firmware/control_bomba_esp32.ino`)
+- Código listo para ESP32 con control MOSFET (PWM en GPIO18) y sensores INA219, MPU-6050, DS18B20 y YF-S201.
+- Conectado al broker en la nube `broker.emqx.io:1883` con origen `"meta": {"source": "hardware"}`.
+
+### Cambio rápido de Simulador a ESP32 físico
+1. Detener el simulador (`Ctrl + C` en `node simulator/motor-simulator.js`).
+2. Verificar en `.env` que `MQTT_BROKER_URL=mqtt://broker.emqx.io:1883`.
+3. En Arduino IDE, colocar el `WIFI_SSID` y `WIFI_PASS` del hotspot en `firmware/control_bomba_esp32.ino` y cargar a la placa.
+4. Ejecutar `node server/index.js` y abrir el panel web.
