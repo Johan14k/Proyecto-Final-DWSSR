@@ -22,9 +22,9 @@
 #include <time.h>
 #include <math.h>
 
-// ---------- 1. RED Y BROKER MQTT (CAMBIA SOLO TU WIFI AL CARGAR EN ARDUINO IDE) ----------
-const char *WIFI_SSID = "TU_WIFI";
-const char *WIFI_PASS = "TU_PASSWORD";
+// ---------- 1. RED Y BROKER MQTT ----------
+const char *WIFI_SSID = "iPhone 14 Pro Max";
+const char *WIFI_PASS = "Joal9707";
 const char *MQTT_BROKER = "broker.emqx.io";
 const int MQTT_PORT = 1883;
 
