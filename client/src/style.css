@@ -572,3 +572,54 @@ html[data-theme='light'] #det-ewma-badge {
   background: linear-gradient(135deg, #fb5570, #e11d48);
   box-shadow: 0 6px 20px rgba(244, 63, 94, 0.35);
 } 
+
+/* --- Panel rectangular para controles de la bomba --- */
+.card:has(#pump-on-btn) {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 14px !important;
+  padding: 18px 20px !important;
+}
+
+.card:has(#pump-on-btn) > div:has(#pump-on-btn) {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  width: 100% !important;
+}
+
+#pump-on-btn,
+#pump-off-btn,
+#btn-reset-view {
+  width: 100% !important;
+  padding: 13px 18px !important;
+  border-radius: 10px !important;
+  border: none !important;
+  font-size: 0.95rem !important;
+  font-weight: 600 !important;
+  color: #ffffff !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  cursor: pointer !important;
+  transition: transform 0.12s ease, filter 0.15s ease !important;
+}
+
+#pump-on-btn { background: #059669 !important; }
+#pump-off-btn { background: #e11d48 !important; }
+#btn-reset-view { background: #475569 !important; }
+
+#pump-on-btn:hover,
+#pump-off-btn:hover,
+#btn-reset-view:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 640px) {
+  .card:has(#pump-on-btn) > div:has(#pump-on-btn) {
+    grid-template-columns: 1fr !important;
+  }
+}
