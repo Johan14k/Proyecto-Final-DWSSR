@@ -647,3 +647,15 @@ refreshBtn.addEventListener('click', () => {
 loadRunsList();
 fetchDashboardData();
 connectSSE();
+
+const resetViewBtn = document.getElementById("btn-reset-view");
+if (resetViewBtn) {
+  resetViewBtn.addEventListener("click", () => {
+    currentMeasurements = [];
+    currentAnomalies = [];
+    renderMeasurementsUI();
+    renderAlerts([]);
+    renderHistoryTable([]);
+    if (pumpFeedback) pumpFeedback.textContent = "Vista reiniciada desde cero.";
+  });
+}
