@@ -35,6 +35,7 @@ export const DETECTORS_CONFIG = {
     version: 'zscore-v1',
     windowSize: 20, // lecturas normales previas de la misma corrida y misma potencia
     minSamples: 8, // mínimo de muestras para empezar a evaluar
+    readaptAfter: 60, // lecturas seguidas en alerta para aceptar un nuevo nivel
     warningThreshold: 3.0,
     criticalThreshold: 4.0,
     minStd: {
@@ -51,6 +52,7 @@ export const DETECTORS_CONFIG = {
     version: 'mad-v1',
     windowSize: 20,
     minSamples: 8,
+    readaptAfter: 60,
     warningThreshold: 3.5,
     criticalThreshold: 5.0,
     minMad: {

@@ -9,18 +9,31 @@ function plainReadings(doc) {
   return r instanceof Map ? Object.fromEntries(r) : { ...(r || {}) };
 }
 
-function flaggedBy(doc, algorithm) {
+function affectedBy(doc, algorithm) {
   const d = (doc.detectors || []).find((x) => x.algorithm === algorithm);
-  return Boolean(d?.isAnomaly);
+  return d?.isAnomaly ? d.affectedVariables || [] : [];
 }
 
 // Línea base para un detector de ventana: lecturas previas (más recientes primero)
-// con la misma potencia de bomba que ese detector no marcó como anómalas.
-export function baselineFor(history, algorithm, pumpPower) {
-  return history
-    .filter((doc) => (typeof pumpPower === 'number' ? doc.pumpPower === pumpPower : true))
-    .filter((doc) => !flaggedBy(doc, algorithm))
-    .map(plainReadings);
+// con la misma potencia de bomba. De cada lectura se quitan SOLO las variables que
+// ese detector marcó como anómalas; así una variable con alerta no contamina la
+// ventana, pero las demás siguen actualizándose.
+// Si una variable lleva "readaptAfter" lecturas seguidas en alerta se acepta como
+// nuevo comportamiento (cambio de régimen) y vuelve a entrar en la ventana.
+export function baselineFor(history, algorithm, pumpPower, readaptAfter = Infinity) {
+  const samePower = history.filter((doc) => (typeof pumpPower === 'number' ? doc.pumpPower === pumpPower : true));
+
+  const stuck = new Set();
+  if (Number.isFinite(readaptAfter) && samePower.length >= readaptAfter) {
+    const recent = samePower.slice(0, readaptAfter).map((doc) => affectedBy(doc, algorithm));
+    for (const key of recent[0]) if (recent.every((vars) => vars.includes(key))) stuck.add(key);
+  }
+
+  return samePower.map((doc) => {
+    const readings = plainReadings(doc);
+    for (const key of affectedBy(doc, algorithm)) if (!stuck.has(key)) delete readings[key];
+    return readings;
+  });
 }
 
 /**
@@ -33,8 +46,8 @@ export function runDetectors(readings, history, context = {}, config = DETECTORS
   const { pumpPower } = context;
   const results = [
     detectThreshold(readings, config.threshold, context),
-    detectWindowScore(readings, baselineFor(history, 'z-score', pumpPower), config.zscore, 'zscore'),
-    detectWindowScore(readings, baselineFor(history, 'mad', pumpPower), config.mad, 'mad'),
+    detectWindowScore(readings, baselineFor(history, 'z-score', pumpPower, config.zscore.readaptAfter), config.zscore, 'zscore'),
+    detectWindowScore(readings, baselineFor(history, 'mad', pumpPower, config.mad.readaptAfter), config.mad, 'mad'),
   ];
   const primaryName = config.primary === 'zscore' ? 'z-score' : config.primary;
   const primary = results.find((r) => r.algorithm === primaryName) || results[1];
@@ -45,7 +58,7 @@ export function runDetectors(readings, history, context = {}, config = DETECTORS
  * Reproduce los detectores en orden sobre una serie ya guardada (para evaluar
  * fuera de línea con otra configuración). Cada elemento: { readings, pumpPower, ... }.
  */
-export function runDetectorsOnSeries(series, config = DETECTORS_CONFIG, maxHistory = 60) {
+export function runDetectorsOnSeries(series, config = DETECTORS_CONFIG, maxHistory = 120) {
   const history = [];
   return series.map((item) => {
     const readings = Object.fromEntries(

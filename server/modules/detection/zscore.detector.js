@@ -37,9 +37,14 @@ function scoreVariable(method, current, past, config, key) {
 
 export function detectWindowScore(readings, history, config, method = 'zscore') {
   const algorithm = method === 'mad' ? 'mad' : 'z-score';
-  const window = history.slice(0, config.windowSize);
+  // Ventana POR VARIABLE: los últimos windowSize valores válidos de cada una
+  const windowFor = (key) =>
+    history
+      .map((r) => r[key])
+      .filter((v) => typeof v === 'number' && !Number.isNaN(v))
+      .slice(0, config.windowSize);
 
-  if (window.length < config.minSamples) {
+  if (history.length < config.minSamples) {
     return {
       algorithm,
       config,
@@ -48,7 +53,7 @@ export function detectWindowScore(readings, history, config, method = 'zscore') 
       score: 0,
       affectedVariables: [],
       warmingUp: true,
-      reason: `Recopilando línea base (${window.length}/${config.minSamples} muestras)`,
+      reason: `Recopilando línea base (${history.length}/${config.minSamples} muestras)`,
     };
   }
 
@@ -58,7 +63,7 @@ export function detectWindowScore(readings, history, config, method = 'zscore') 
 
   for (const [key, current] of Object.entries(readings)) {
     if (typeof current !== 'number') continue;
-    const past = window.map((r) => r[key]).filter((v) => typeof v === 'number' && !Number.isNaN(v));
+    const past = windowFor(key);
     if (past.length < config.minSamples) continue;
 
     const { score, center } = scoreVariable(method, current, past, config, key);

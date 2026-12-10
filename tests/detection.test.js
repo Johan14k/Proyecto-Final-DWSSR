@@ -80,3 +80,19 @@ test('validación: null = sensor faltante, texto = error, hora inválida = hora 
   assert.throws(() => normalizeTelemetryPayload({ deviceId: 'b', runId: 'r', readings: { current: null } }, now), /ninguna lectura/);
   assert.throws(() => normalizeTelemetryPayload({ deviceId: 'b', runId: 'r', readings: { temperature: 500 } }, now), /rango físico/);
 });
+
+test('la línea base no se congela: una variable que deriva lento no da falsas alarmas tras una anomalía en otra', () => {
+  const t0 = Date.parse('2026-12-11T16:00:00Z');
+  const series = Array.from({ length: 120 }, (_, i) => {
+    const a = i >= 60 && i < 85;
+    return {
+      timestamp: new Date(t0 + i * 1000).toISOString(),
+      pumpPower: 100,
+      condition: a ? 'induced_anomaly' : 'normal',
+      readings: { flow: (a ? 5 : 9) + Math.sin(i * 1.7) * 0.25, temperature: 24 + i * 0.01 },
+    };
+  });
+  const z = evaluateAlgorithm(runDetectorsOnSeries(series), 'z-score');
+  assert.equal(z.matrix.fp, 0);
+  assert.equal(z.matrix.fn, 0);
+});

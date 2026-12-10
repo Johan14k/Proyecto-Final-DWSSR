@@ -6,7 +6,7 @@ import { broadcast } from '../../realtime/sse.js';
 
 // Si un dispositivo "online" no manda datos en este tiempo, se marca "sin datos".
 const STALE_AFTER_MS = Number(process.env.DEVICE_STALE_MS) || 10000;
-const HISTORY_FOR_DETECTION = 60;
+const HISTORY_FOR_DETECTION = 120;
 
 const deviceStatusMap = new Map();
 const ingestStats = { accepted: 0, discarded: 0, lastError: null, lastErrorAt: null };
