@@ -67,6 +67,12 @@ const uint8_t PWM_CH = 0;                 // solo para core 2.x
 
 const uint8_t MPU_ADDR = 0x68;
 
+// Protección contra marcha en seco: si la bomba está encendida y no hay caudal
+// durante DRY_RUN_MS, se apaga sola. Ponlo en true cuando ya circule agua por el YF-S201.
+const bool PROTECT_DRY_RUN = false;
+const uint32_t DRY_RUN_MS = 8000;
+const float DRY_RUN_MIN_LPM = 0.1f;
+
 // ---------------- Objetos ----------------
 WiFiClient wifiClient;
 PubSubClient mqtt(wifiClient);
@@ -76,6 +82,7 @@ Adafruit_INA219 ina219;
 
 // ---------------- Estado ----------------
 int pumpPower = 0;
+uint32_t pumpOnSinceMs = 0;
 char runId[64];
 char condition[20] = "unlabeled";
 
@@ -106,7 +113,10 @@ void IRAM_ATTR onFlowPulse() {
 }
 
 void setPump(int power) {
+  int prev = pumpPower;
   pumpPower = constrain(power, 0, 100);
+  if (pumpPower > 0 && prev == 0) pumpOnSinceMs = millis();
+  if (pumpPower == 0) pumpOnSinceMs = 0;
   uint32_t duty = map(pumpPower, 0, 100, 0, (1 << PWM_RES) - 1);
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   ledcWrite(PIN_PWM, duty);
@@ -322,6 +332,12 @@ void sampleAndPublish(uint32_t dtMs) {
   float seconds = dtMs / 1000.0f;
   float flowLpm = (pulses / seconds) / FLOW_PULSES_PER_LPM;
   totalLiters += pulses / FLOW_PULSES_PER_LITER;
+
+  if (PROTECT_DRY_RUN && pumpPower > 0 && flowLpm < DRY_RUN_MIN_LPM && pumpOnSinceMs > 0 &&
+      millis() - pumpOnSinceMs > DRY_RUN_MS) {
+    Serial.println("!! Sin caudal: bomba apagada por seguridad (marcha en seco)");
+    setPump(0);
+  }
 
   // Vibración: desviación estándar de |a| en la ventana (g)
   bool vibOk = mpuOk && vibN >= 10;
