@@ -1,107 +1,117 @@
+// Simulador de bomba-01. Publica igual que el ESP32 y obedece los mismos comandos
+// (pump, run, label), así se puede probar todo el sistema sin hardware.
+//
+//   node simulator/motor-simulator.js
+//
+// Cuando la etiqueta es "induced_anomaly" simula una obstrucción parcial:
+// baja el caudal, sube la corriente y la vibración.
 import 'dotenv/config';
 import mqtt from 'mqtt';
 
 const BROKER_URL = process.env.MQTT_BROKER_URL || 'mqtt://127.0.0.1:1883';
 const DEVICE_ID = 'bomba-01';
-const RUN_ID = `run-sim-${Date.now()}`;
 const TELEMETRY_TOPIC = `motor/${DEVICE_ID}/telemetria`;
 const STATUS_TOPIC = `motor/${DEVICE_ID}/estado`;
-const INTERVAL_MS = 2000;
+const COMMAND_TOPIC = `motor/${DEVICE_ID}/comando`;
+const INTERVAL_MS = 1000;
 
-function randomBetween(min, max) {
-  return Number((min + Math.random() * (max - min)).toFixed(2));
+let runId = `run-sim-${Date.now()}`;
+let condition = 'unlabeled';
+let pumpPower = 0;
+let temperature = 24;
+let totalLiters = 0;
+
+const gauss = () => {
+  // ruido normal (Box-Muller)
+  const u = 1 - Math.random();
+  const v = Math.random();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+};
+const round = (x, d) => Number(x.toFixed(d));
+
+function simulate() {
+  const p = pumpPower / 100;
+  const anomaly = condition === 'induced_anomaly' && p > 0;
+  const clog = anomaly ? 0.55 : 1; // obstrucción: 45 % menos caudal
+
+  const flow = Math.max(0, p * 9 * clog + gauss() * 0.25 * (p > 0 ? 1 : 0.2));
+  const current = Math.max(0, 0.02 + p * 0.9 * (anomaly ? 1.35 : 1) + gauss() * 0.02);
+  const vibration = Math.max(0, 0.01 + p * 0.03 * (anomaly ? 2.2 : 1) + Math.abs(gauss()) * 0.004);
+  temperature += ((24 + p * 6 * (anomaly ? 1.5 : 1)) - temperature) * 0.02 + gauss() * 0.03;
+  totalLiters += flow / 60;
+
+  return {
+    current: round(current, 3),
+    vibration: round(vibration, 4),
+    temperature: round(temperature, 2),
+    flow: round(flow, 2),
+  };
 }
 
+const status = (s) =>
+  JSON.stringify({ deviceId: DEVICE_ID, status: s, source: 'simulator', pumpPower, runId, timestamp: new Date().toISOString() });
+
 const client = mqtt.connect(BROKER_URL, {
-  will: {
-    topic: STATUS_TOPIC,
-    payload: JSON.stringify({
-      deviceId: DEVICE_ID,
-      status: 'offline',
-      source: 'simulator',
-      timestamp: new Date().toISOString(),
-    }),
-    qos: 1,
-    retain: true,
-  },
+  username: process.env.MQTT_USERNAME || undefined,
+  password: process.env.MQTT_PASSWORD || undefined,
+  reconnectPeriod: 3000,
+  will: { topic: STATUS_TOPIC, payload: status('offline'), qos: 1, retain: true },
 });
 
-let sampleCount = 0;
 let timer = null;
 
 client.on('connect', () => {
   console.log(`🔧 Simulador conectado al broker (${BROKER_URL})`);
-  console.log(`🆔 Corrida activa: ${RUN_ID}`);
+  client.subscribe(COMMAND_TOPIC, { qos: 1 });
+  client.publish(STATUS_TOPIC, status('online'), { retain: true });
+  console.log(`🆔 Corrida: ${runId} · comandos en ${COMMAND_TOPIC}`);
 
-  const onlinePayload = {
-    deviceId: DEVICE_ID,
-    status: 'online',
-    source: 'simulator',
-    timestamp: new Date().toISOString(),
-  };
-
-  client.publish(STATUS_TOPIC, JSON.stringify(onlinePayload), { retain: true });
-  console.log(`🟢 Estado publicado en ${STATUS_TOPIC}: online`);
-
+  if (timer) return;
   timer = setInterval(() => {
-    sampleCount += 1;
-    const isSpike = sampleCount % 6 === 0;
-
-    const readings = isSpike
-      ? {
-          current: randomBetween(2.7, 3.3),
-          vibration: randomBetween(1.1, 1.5),
-          temperature: randomBetween(46.0, 52.0),
-        }
-      : {
-          current: randomBetween(1.3, 1.65),
-          vibration: randomBetween(0.25, 0.45),
-          temperature: randomBetween(33.0, 36.5),
-        };
-
-    const telemetryPayload = {
+    const readings = simulate();
+    const payload = {
       deviceId: DEVICE_ID,
-      runId: RUN_ID,
+      runId,
       timestamp: new Date().toISOString(),
       readings,
-      units: {
-        current: 'A',
-        vibration: 'g',
-        temperature: 'C',
-      },
-      meta: {
-        source: 'simulator',
-      },
+      units: { current: 'A', vibration: 'g', temperature: 'C', flow: 'L/min' },
+      meta: { source: 'simulator', samplingHz: 1, pumpPower, condition, totalLiters: round(totalLiters, 3) },
     };
-
-    client.publish(TELEMETRY_TOPIC, JSON.stringify(telemetryPayload));
-
-    const tag = isSpike ? '⚠️ PICO SIMULADO' : '📤 Normal';
+    client.publish(TELEMETRY_TOPIC, JSON.stringify(payload));
     console.log(
-      `${tag} #${sampleCount} -> I:${readings.current}A | Vib:${readings.vibration}g | T:${readings.temperature}°C`
+      `📤 [${condition}] P:${pumpPower}% I:${readings.current}A Vib:${readings.vibration}g T:${readings.temperature}°C Q:${readings.flow}L/min`
     );
   }, INTERVAL_MS);
 });
 
-client.on('error', (error) => {
-  console.error('❌ Error en el simulador MQTT:', error.message);
+client.on('message', (topic, buf) => {
+  let cmd;
+  try {
+    cmd = JSON.parse(buf.toString());
+  } catch {
+    return;
+  }
+  if (cmd.cmd === 'pump' && typeof cmd.power === 'number') {
+    pumpPower = Math.max(0, Math.min(100, Math.round(cmd.power)));
+    console.log(`⚙️  Bomba -> ${pumpPower}%`);
+  } else if (cmd.cmd === 'run') {
+    runId = cmd.runId || `run-sim-${Date.now()}`;
+    condition = cmd.condition || 'normal';
+    totalLiters = 0;
+    console.log(`🆕 Corrida ${runId} (${condition})`);
+  } else if (cmd.cmd === 'label' && cmd.condition) {
+    condition = cmd.condition;
+    console.log(`🏷️  Etiqueta -> ${condition}`);
+  }
+  client.publish(STATUS_TOPIC, status('online'), { retain: true });
 });
+
+client.on('error', (error) => console.error('❌ Error en el simulador MQTT:', error.message));
 
 process.on('SIGINT', () => {
   console.log('\n🛑 Deteniendo simulador...');
   if (timer) clearInterval(timer);
-
-  const offlinePayload = {
-    deviceId: DEVICE_ID,
-    status: 'offline',
-    source: 'simulator',
-    timestamp: new Date().toISOString(),
-  };
-
-  client.publish(STATUS_TOPIC, JSON.stringify(offlinePayload), { retain: true }, () => {
-    client.end(false, () => {
-      console.log('🔴 Estado publicado: offline. Simulador cerrado.');
-      process.exit(0);
-    });
+  client.publish(STATUS_TOPIC, status('offline'), { retain: true }, () => {
+    client.end(false, () => process.exit(0));
   });
 });

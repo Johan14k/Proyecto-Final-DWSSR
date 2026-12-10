@@ -12,52 +12,124 @@
 
 *Proyecto de la materia de Desarrollo Web SSC.*
 
-Sistema web para monitorear en tiempo real un motor (`bomba-01`), registrar sus lecturas de **corriente, vibración y temperatura**, y detectar automáticamente picos anormales mediante análisis estadístico (*Z-score*).
+Sistema web para monitorear en tiempo real una bomba de agua pequeña (`bomba-01`), registrar **corriente, vibración, temperatura y caudal**, y detectar comportamientos anómalos comparando una **referencia de umbrales fijos** contra dos detectores estadísticos en ventana (**z-score** y **mediana/MAD**), todos en JavaScript.
 
 ---
 
-## 🌟 Competencias
+## ⚙️ Arquitectura
 
-✅ **Competencias previas**
-Desarrolla aplicaciones web utilizando ES6, HTML y CSS, y utiliza herramientas de software que facilitan el desarrollo de aplicaciones web modernas.
+```
+ESP32 + sensores ──MQTT (usuario/contraseña)──► Mosquitto LOCAL ──► Backend Express ──► MongoDB
+      ▲                                                               │  (validación + detectores)
+      └──────────── comandos motor/bomba-01/comando ◄─────────────────┤
+                                                                      └──SSE──► Panel Vite + Tailwind
+```
 
-🚀 **Competencias a desarrollar**
-Diseñar, construir y evaluar un prototipo que monitoree en tiempo real el funcionamiento de un motor pequeño y detecte automáticamente comportamientos anómalos a partir de varias mediciones, integrando sensores, un microcontrolador, comunicación MQTT, un backend en Express, una interfaz web y persistencia en MongoDB.
+Detalle del flujo y responsabilidades: [`docs/arquitectura.md`](docs/arquitectura.md) · Mensajes MQTT: [`docs/esquema-mensajes.md`](docs/esquema-mensajes.md) · Día de la prueba: [`docs/guia-operacion.md`](docs/guia-operacion.md)
+
+| Carpeta | Responsabilidad |
+| :--- | :--- |
+| `firmware/control_bomba_esp32/` | Adquisición: lee sensores, publica telemetría, obedece comandos |
+| `mosquitto/` | Transporte: broker local sin acceso anónimo |
+| `server/` | API Express, suscripción MQTT, validación, detectores, SSE |
+| `server/modules/detection/` | Análisis: umbrales, z-score, MAD y métricas |
+| `client/` | Presentación: panel Vite + Tailwind CSS |
+| `simulator/` | Simulador y reproductor de corridas grabadas (plan B) |
+| `scripts/` | Exportar corridas, calibrar umbrales y evaluar detectores |
 
 ---
 
-## ⚙️ Qué incluye el sistema
+## 🧰 Requisitos
 
-* **Servidor y Base de Datos:** Backend en Node.js + Express conectado a MongoDB Atlas para guardar lecturas y alertas.
-* **Mensajería IoT:** Broker MQTT (Mosquitto en Docker) y simulador de telemetría del motor.
-* **Detector de anomalías:** Compara cada lectura nueva contra el comportamiento normal reciente (*Z-score*) y guarda alertas automáticas cuando detecta picos raros.
-* **Panel visual (Dashboard):** Interfaz en Vite con gráfica en vivo de doble eje, estado del motor (`online`/`offline`), círculo de salud, calendario de días sin problemas, lista de alertas y modo nocturno/claro.
+- Node.js 20 o superior
+- MongoDB: **Community Server local** (funciona sin internet) o MongoDB Atlas
+- Mosquitto 2: instalador de Windows **o** Docker Desktop
+- Arduino IDE con soporte ESP32 y las librerías: PubSubClient, OneWire, DallasTemperature, Adafruit INA219
 
 ---
 
-## 🚀 Cómo encender el proyecto
+## 🚀 Instalación (una sola vez)
 
-1. **Instalar dependencias y compilar la pantalla:**
-   ```bash
-   npm install
-   cd client && npm install && npm run build && cd ..
-   ```
+```bash
+npm install
+npm run build:client
+copy .env.example .env        # en Linux/Mac: cp .env.example .env
+```
 
-2. **Encender el broker MQTT (Docker):**
-   ```bash
-   docker compose up -d
-   ```
+Edita `.env`: `MONGODB_URI`, `MQTT_USERNAME` y `MQTT_PASSWORD`.
 
-3. **Encender el servidor (y el panel visual):**
-   ```bash
-   node server/index.js
-   ```
-   Abre en tu navegador: `http://localhost:3000`
+### Broker Mosquitto con contraseña
 
-4. **Encender el simulador del motor (en otra terminal):**
-   ```bash
-   node simulator/motor-simulator.js
-   ```
+**Opción A · Docker**
+```bash
+docker run --rm -v "%cd%/mosquitto/config:/mosquitto/config" eclipse-mosquitto:2 mosquitto_passwd -b -c /mosquitto/config/passwd bomba TU_CONTRASENA
+docker compose up -d
+```
+(En PowerShell usa `${PWD}` en lugar de `%cd%`.)
+
+**Opción B · Mosquitto instalado en Windows**
+```bash
+mkdir C:\mosquitto-dwssr
+"C:\Program Files\mosquitto\mosquitto_passwd" -b -c C:\mosquitto-dwssr\passwd bomba TU_CONTRASENA
+"C:\Program Files\mosquitto\mosquitto" -c mosquitto\windows\mosquitto.conf -v
+```
+Detén antes el servicio de Mosquitto de Windows si quedó corriendo (`net stop mosquitto`).
+
+**Firewall:** permite el puerto TCP **1883** de entrada y marca la red WiFi como **Privada**; si no, el ESP32 no llega al broker.
+
+### Firmware
+
+1. Copia `firmware/control_bomba_esp32/secrets.example.h` como `secrets.h` (no se sube al repo).
+2. Pon el WiFi, la **IPv4 de la laptop** (`ipconfig`) como `MQTT_HOST` y el mismo usuario/contraseña de Mosquitto.
+3. Abre `control_bomba_esp32.ino` en Arduino IDE y súbelo a la placa *DOIT ESP32 DEVKIT V1*.
+
+---
+
+## ▶️ Operación
+
+```bash
+npm start                 # backend + panel en http://localhost:3000
+npm run simulator         # (opcional) bomba simulada, obedece los mismos comandos
+```
+
+Desde el panel: encender/apagar la bomba, iniciar corridas etiquetadas (normal / anomalía inducida), ver las alertas de cada detector y consultar el historial de MongoDB (con descarga CSV).
+
+### Experimentos y métricas
+
+```bash
+npm run export -- --runs id1,id2                  # respaldo en data/runs/*.json
+npm run calibrate -- --runs normal1,normal2       # propone umbrales con corridas normales (ajuste)
+npm run evaluate -- --runs prueba1,prueba2        # matriz de confusión, precisión, recall, F1, falsas alarmas, latencia
+npm run evaluate -- --runs prueba1 --recompute    # reevalúa con la configuración actual
+```
+Calibra y evalúa con **corridas distintas**. Los reportes quedan en `results/`.
+
+### Plan B (datos grabados)
+
+```bash
+npm run replay -- --file data/runs/<corrida>.json --speed 1
+```
+Se publica con `source: "replay"`; el panel lo muestra como **Reproducción**.
+
+### Pruebas
+
+```bash
+npm test
+```
+
+---
+
+## 🔐 Seguridad y credenciales
+
+- El broker no acepta conexiones anónimas; no se usa ningún broker público.
+- `.env`, `mosquitto/config/passwd` y `firmware/**/secrets.h` están en `.gitignore`.
+- Solo se suben ejemplos sin secretos (`.env.example`, `secrets.example.h`).
+
+---
+
+## 🤖 Uso de herramientas de IA
+
+Registro en [`docs/uso-ia.md`](docs/uso-ia.md).
 
 ---
 

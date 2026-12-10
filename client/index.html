@@ -1,114 +1,162 @@
 <!doctype html>
-<html lang="es" data-theme="dark">
+<html lang="es" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Panel de Operaciones IoT | bomba-01</title>
   </head>
-  <body>
-    <div class="app-shell">
-      <header class="topbar">
-        <div class="brand">
-          <div class="brand-icon">⚡</div>
+  <body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div class="mx-auto max-w-7xl space-y-4 p-4">
+      <!-- Encabezado -->
+      <header class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-600 text-xl text-white">⚡</div>
           <div>
-            <h1>Panel de Operaciones bomba</h1>
-            <p class="subtitle">Monitoreo estadístico en tiempo real · <strong>bomba-01</strong></p>
+            <h1 class="text-lg font-bold">Panel de Operaciones · <span class="text-emerald-500">bomba-01</span></h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Telemetría MQTT · detección de anomalías (umbrales vs. z-score vs. MAD)</p>
           </div>
         </div>
-
-        <div class="topbar-actions">
-          <span id="device-badge" class="status-pill offline">
-            <span class="dot"></span>
-            <span id="device-status-text">Offline</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="source-badge" class="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">Fuente: --</span>
+          <span id="device-badge" class="flex items-center gap-1.5 rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold dark:bg-slate-800">
+            <span id="device-dot" class="h-2 w-2 rounded-full bg-slate-400"></span>
+            <span id="device-status-text">Sin datos</span>
           </span>
-          <button id="refresh-btn" class="btn btn-ghost" title="Actualizar ahora">↻ Actualizar</button>
-          <button id="theme-toggle" class="btn btn-primary">☀️ Modo claro</button>
+          <span id="link-badge" class="chip">MQTT: -- · BD: --</span>
+          <button id="theme-toggle" class="btn btn-ghost">☀️ Modo claro</button>
         </div>
       </header>
 
-      <main class="dashboard-grid">
-        <!-- Fila 1: KPIs de sensores -->
-        <section class="card kpi-card">
-          <div class="card-header">
-            <span class="card-title">Corriente</span>
-            <span class="chip">Amperios (A)</span>
-          </div>
-          <div class="kpi-value" id="kpi-current">-- A</div>
-          <div class="kpi-meta" id="kpi-current-meta">Esperando lecturas...</div>
-        </section>
+      <!-- KPIs -->
+      <section class="grid grid-cols-2 gap-4 lg:grid-cols-4" id="kpis"></section>
 
-        <section class="card kpi-card">
-          <div class="card-header">
-            <span class="card-title">Vibración</span>
-            <span class="chip">Gravedad (g)</span>
+      <!-- Control + detectores -->
+      <section class="grid gap-4 lg:grid-cols-3">
+        <div class="card space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="card-title">Control de la bomba</span>
+            <span class="chip" id="pump-now">Potencia: --</span>
           </div>
-          <div class="kpi-value" id="kpi-vibration">-- g</div>
-          <div class="kpi-meta" id="kpi-vibration-meta">Esperando lecturas...</div>
-        </section>
+          <div class="flex items-center gap-3">
+            <input id="pump-slider" type="range" min="0" max="100" step="5" value="100" class="w-full accent-emerald-600" />
+            <span id="pump-slider-value" class="w-12 text-right text-sm font-semibold">100%</span>
+          </div>
+          <div class="flex gap-2">
+            <button id="pump-on" class="btn btn-primary flex-1">▶ Encender bomba</button>
+            <button id="pump-off" class="btn btn-danger flex-1">⏹ Apagar bomba</button>
+          </div>
+          <p id="control-msg" class="min-h-4 text-xs text-slate-500 dark:text-slate-400"></p>
+        </div>
 
-        <section class="card kpi-card">
-          <div class="card-header">
-            <span class="card-title">Temperatura</span>
-            <span class="chip">Celsius (°C)</span>
+        <div class="card space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="card-title">Corrida experimental</span>
+            <span class="chip" id="condition-chip">Etiqueta: --</span>
           </div>
-          <div class="kpi-value" id="kpi-temperature">-- °C</div>
-          <div class="kpi-meta" id="kpi-temperature-meta">Esperando lecturas...</div>
-        </section>
+          <p class="truncate text-xs text-slate-500 dark:text-slate-400">Corrida actual: <span id="run-now" class="font-mono">--</span></p>
+          <div class="grid grid-cols-2 gap-2">
+            <button class="btn btn-ghost" data-run="normal">Nueva corrida normal</button>
+            <button class="btn btn-ghost" data-run="induced_anomaly">Nueva corrida anómala</button>
+            <button class="btn btn-ghost" data-label="induced_anomaly">⚠ Inicia anomalía inducida</button>
+            <button class="btn btn-ghost" data-label="normal">✔ Vuelve a normal</button>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400">La etiqueta es la verdad de referencia para calcular las métricas.</p>
+        </div>
 
-        <!-- Fila 2: Gráfica principal + Indicador circular de salud -->
-        <section class="card chart-card">
-          <div class="card-header">
-            <span class="card-title">Telemetría reciente</span>
-            <span class="chip" id="chart-count">0 muestras</span>
+        <div class="card space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="card-title">Comparación de detectores</span>
+            <span class="chip" id="window-chip">0 lecturas</span>
           </div>
-          <div class="chart-wrap">
-            <canvas id="telemetryChart"></canvas>
-          </div>
-        </section>
+          <div id="detector-summary" class="space-y-2 text-sm"></div>
+        </div>
+      </section>
 
-        <section class="card health-card">
-          <div class="card-header">
-            <span class="card-title">Salud del motor</span>
-            <span class="chip">Estabilidad</span>
-          </div>
-          <div class="donut-wrap">
-            <svg viewBox="0 0 120 120" class="donut-svg">
-              <circle class="donut-track" cx="60" cy="60" r="48" />
-              <circle id="health-ring" class="donut-fill" cx="60" cy="60" r="48" />
+      <!-- Gráficas en vivo -->
+      <section class="card">
+        <div class="mb-2 flex items-center justify-between">
+          <span class="card-title">Telemetría en tiempo real</span>
+          <span class="chip">Puntos rojos = alerta del detector principal</span>
+        </div>
+        <div class="grid gap-4 md:grid-cols-2">
+          <div class="h-48"><canvas id="chart-current"></canvas></div>
+          <div class="h-48"><canvas id="chart-vibration"></canvas></div>
+          <div class="h-48"><canvas id="chart-temperature"></canvas></div>
+          <div class="h-48"><canvas id="chart-flow"></canvas></div>
+        </div>
+      </section>
+
+      <!-- Salud, días, alertas -->
+      <section class="grid gap-4 lg:grid-cols-3">
+        <div class="card flex flex-col items-center gap-2">
+          <span class="card-title self-start">Salud del motor</span>
+          <div class="relative h-36 w-36">
+            <svg viewBox="0 0 120 120" class="h-full w-full -rotate-90">
+              <circle cx="60" cy="60" r="48" fill="none" stroke-width="12" class="stroke-slate-200 dark:stroke-slate-800" />
+              <circle id="health-ring" cx="60" cy="60" r="48" fill="none" stroke-width="12" stroke-linecap="round" class="stroke-emerald-500" stroke-dasharray="301.6" stroke-dashoffset="301.6" />
             </svg>
-            <div class="donut-label">
-              <span id="health-percent">--%</span>
-              <small>Sin fallas</small>
+            <div class="absolute inset-0 grid place-items-center text-center">
+              <div><div id="health-percent" class="text-2xl font-bold">--%</div><div class="text-xs text-slate-500">sin alertas</div></div>
             </div>
           </div>
-          <p class="health-summary" id="health-summary">Calculando estabilidad...</p>
-        </section>
+          <p id="health-summary" class="text-xs text-slate-500 dark:text-slate-400">Calculando...</p>
+        </div>
 
-        <!-- Fila 3: Mapa de días sin problemas + Alertas recientes -->
-        <section class="card heatmap-card">
-          <div class="card-header">
-            <span class="card-title">Días sin problemas (últimos 28 días)</span>
+        <div class="card">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="card-title">Días sin problemas (28 días)</span>
             <span class="chip" id="clean-days-chip">0 días limpios</span>
           </div>
-          <div id="days-grid" class="days-grid"></div>
-          <div class="heatmap-legend">
-            <span><i class="swatch none"></i>Sin datos</span>
-            <span><i class="swatch ok"></i>Sin problemas</span>
-            <span><i class="swatch warn"></i>Advertencia</span>
-            <span><i class="swatch crit"></i>Crítico</span>
+          <div id="days-grid" class="grid grid-cols-7 gap-1.5"></div>
+          <div class="mt-2 flex flex-wrap gap-3 text-xs text-slate-500">
+            <span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-slate-300 dark:bg-slate-700"></i>Sin datos</span>
+            <span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-emerald-500"></i>Sin problemas</span>
+            <span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-amber-500"></i>Advertencia</span>
+            <span><i class="mr-1 inline-block h-2 w-2 rounded-sm bg-rose-500"></i>Crítico</span>
           </div>
-        </section>
+        </div>
 
-        <section class="card alerts-card">
-          <div class="card-header">
-            <span class="card-title">Alertas de anomalía</span>
-            <span class="chip" id="alerts-count">0 eventos</span>
+        <div class="card">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="card-title">Alertas recientes</span>
+            <select id="alerts-filter" class="input text-xs">
+              <option value="">Todos los detectores</option>
+              <option value="threshold">Umbrales</option>
+              <option value="z-score">Z-score</option>
+              <option value="mad">MAD</option>
+            </select>
           </div>
-          <ul id="alerts-list" class="alerts-list">
-            <li class="empty-state">Sin anomalías registradas todavía.</li>
-          </ul>
-        </section>
-      </main>
+          <ul id="alerts-list" class="max-h-64 space-y-2 overflow-y-auto text-xs"></ul>
+        </div>
+      </section>
+
+      <!-- Historial -->
+      <section class="card space-y-3">
+        <div class="flex flex-wrap items-end gap-2">
+          <span class="card-title mr-auto">Historial (MongoDB)</span>
+          <label class="text-xs">Corrida
+            <select id="hist-run" class="input block min-w-56"><option value="">Todas</option></select>
+          </label>
+          <label class="text-xs">Desde <input id="hist-from" type="datetime-local" class="input block" /></label>
+          <label class="text-xs">Hasta <input id="hist-to" type="datetime-local" class="input block" /></label>
+          <button id="hist-load" class="btn btn-primary">Consultar</button>
+          <button id="hist-csv" class="btn btn-ghost" disabled>⬇ CSV</button>
+        </div>
+        <p id="hist-info" class="text-xs text-slate-500 dark:text-slate-400">Elige una corrida o un rango de fechas.</p>
+        <div class="max-h-96 overflow-auto">
+          <table class="w-full text-left text-xs">
+            <thead class="sticky top-0 bg-white dark:bg-slate-900">
+              <tr class="border-b border-slate-200 dark:border-slate-800">
+                <th class="p-1">Hora</th><th class="p-1">Corrida</th><th class="p-1">Fuente</th><th class="p-1">Etiqueta</th>
+                <th class="p-1">Pot.</th><th class="p-1">I (A)</th><th class="p-1">Vib (g)</th><th class="p-1">T (°C)</th><th class="p-1">Q (L/min)</th>
+                <th class="p-1">Umbral</th><th class="p-1">Z</th><th class="p-1">MAD</th>
+              </tr>
+            </thead>
+            <tbody id="hist-body"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
     <script type="module" src="/src/main.js"></script>
