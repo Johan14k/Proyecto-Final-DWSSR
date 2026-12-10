@@ -100,7 +100,8 @@ uint32_t vibN = 0;
 float lastAx = 0, lastAy = 0, lastAz = 0;
 
 uint32_t lastSampleMs = 0, lastVibMs = 0, lastWifiTryMs = 0, lastMqttTryMs = 0;
-uint32_t lastInaRetryMs = 0, lastDsRetryMs = 0;
+uint32_t lastInaRetryMs = 0, lastDsRetryMs = 0, lastMpuRetryMs = 0;
+uint16_t mpuFailStreak = 0;
 String serialLine;
 
 // ---------------- Utilidades ----------------
@@ -221,7 +222,11 @@ bool mpuReadAccel(float &ax, float &ay, float &az) {
 void sampleVibration() {
   float ax, ay, az;
   if (!mpuOk) return;
-  if (!mpuReadAccel(ax, ay, az)) return;
+  if (!mpuReadAccel(ax, ay, az)) {
+    if (mpuFailStreak < 65535) mpuFailStreak++;
+    return;
+  }
+  mpuFailStreak = 0;
   float mag = sqrtf(ax * ax + ay * ay + az * az);
   vibSum += mag;
   vibSumSq += (double)mag * mag;
@@ -237,8 +242,14 @@ void scanI2C() {
   }
 }
 
-void initSensors() {
+void i2cBegin() {
   Wire.begin(PIN_SDA, PIN_SCL);
+  Wire.setClock(50000);   // 50 kHz: más tolerante a cables largos y ruido en protoboard
+  Wire.setTimeOut(20);    // ms: que una lectura trabada no congele el loop
+}
+
+void initSensors() {
+  i2cBegin();
   scanI2C();
 
   inaOk = ina219.begin();
@@ -404,6 +415,23 @@ void sampleAndPublish(uint32_t dtMs) {
 
 void retrySensors() {
   uint32_t now = millis();
+
+  // MPU-6050: si 50 lecturas seguidas fallan (~0.5 s), reiniciar el bus I2C y el sensor.
+  // También reintenta si no se detectó al arrancar.
+  if ((mpuFailStreak >= 50 || !mpuOk) && now - lastMpuRetryMs > 1000) {
+    lastMpuRetryMs = now;
+    if (mpuFailStreak >= 50) {
+      Wire.end();
+      delay(2);
+      i2cBegin();
+      if (inaOk) inaOk = ina219.begin();  // el INA comparte el bus
+    }
+    bool ok = mpuInit();
+    if (ok && (!mpuOk || mpuFailStreak >= 50)) Serial.println("MPU-6050 recuperado");
+    mpuOk = ok;
+    mpuFailStreak = 0;
+  }
+
   if (!inaOk && now - lastInaRetryMs > 10000) {
     lastInaRetryMs = now;
     inaOk = ina219.begin();
