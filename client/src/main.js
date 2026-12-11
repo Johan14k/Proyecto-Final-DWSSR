@@ -13,6 +13,7 @@ const VARS = {
 const DETECTORS = [
   { key: 'threshold', label: 'Umbrales (referencia)' },
   { key: 'z-score', label: 'Z-score en ventana' },
+  { key: 'ewma', label: 'EWMA (cambios sostenidos)' },
   { key: 'mad', label: 'Mediana / MAD' },
 ];
 const SOURCE_STYLE = {
@@ -328,18 +329,18 @@ $('hist-load').addEventListener('click', async () => {
       <td class="p-1 font-mono">${esc(m.runId)}</td><td class="p-1">${esc(SOURCE_STYLE[m.source]?.[0] || m.source)}</td>
       <td class="p-1">${esc(CONDITION_LABEL[m.condition] || m.condition)}</td><td class="p-1">${m.pumpPower ?? '—'}</td>
       ${Object.keys(VARS).map((k) => `<td class="p-1">${fmtVal(k, m.readings?.[k])}</td>`).join('')}
-      <td class="p-1">${mark(m, 'threshold')}</td><td class="p-1">${mark(m, 'z-score')}</td><td class="p-1">${mark(m, 'mad')}</td>
+      <td class="p-1">${mark(m, 'threshold')}</td><td class="p-1">${mark(m, 'z-score')}</td><td class="p-1">${mark(m, 'ewma')}</td><td class="p-1">${mark(m, 'mad')}</td>
     </tr>`).join('');
   $('hist-info').textContent = `${state.history.length} lecturas encontradas${state.history.length > 1000 ? ' (la tabla muestra las últimas 1000; el CSV trae todas)' : ''}.`;
   $('hist-csv').disabled = state.history.length === 0;
 });
 
 $('hist-csv').addEventListener('click', () => {
-  const header = ['timestamp', 'deviceId', 'runId', 'source', 'condition', 'pumpPower', ...Object.keys(VARS), 'threshold', 'zscore', 'mad'];
+  const header = ['timestamp', 'deviceId', 'runId', 'source', 'condition', 'pumpPower', ...Object.keys(VARS), 'threshold', 'zscore', 'ewma', 'mad'];
   const rows = state.history.map((m) => [
     new Date(m.timestamp).toISOString(), m.deviceId, m.runId, m.source, m.condition, m.pumpPower ?? '',
     ...Object.keys(VARS).map((k) => m.readings?.[k] ?? ''),
-    ...['threshold', 'z-score', 'mad'].map((a) => (det(m, a)?.isAnomaly ? 1 : 0)),
+    ...['threshold', 'z-score', 'ewma', 'mad'].map((a) => (det(m, a)?.isAnomaly ? 1 : 0)),
   ]);
   const csv = [header, ...rows].map((r) => r.join(',')).join('\n');
   const a = document.createElement('a');

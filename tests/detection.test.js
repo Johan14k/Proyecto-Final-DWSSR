@@ -96,3 +96,27 @@ test('la línea base no se congela: una variable que deriva lento no da falsas a
   assert.equal(z.matrix.fp, 0);
   assert.equal(z.matrix.fn, 0);
 });
+
+test('EWMA: ignora un pico aislado pequeño y detecta un cambio sostenido', async () => {
+  const { detectEwma } = await import('../server/modules/detection/ewma.detector.js');
+  const cfg = DETECTORS_CONFIG.ewma;
+  const base = Array.from({ length: 20 }, (_, i) => ({ flow: 9 + Math.sin(i) * 0.2 }));
+  assert.equal(detectEwma({ flow: 9.1 }, base.slice(0, 3), base, cfg).warmingUp, true);
+  assert.equal(detectEwma({ flow: 9.4 }, base, base, cfg).isAnomaly, false);
+  const shifted = Array.from({ length: 6 }, () => ({ flow: 6 }));
+  const r = detectEwma({ flow: 6 }, base, shifted, cfg);
+  assert.equal(r.isAnomaly, true);
+  assert.deepEqual(r.affectedVariables, ['flow']);
+});
+
+test('la serie completa incluye los cuatro detectores', () => {
+  const t0 = Date.parse('2026-12-11T16:00:00Z');
+  const series = Array.from({ length: 30 }, (_, i) => ({
+    timestamp: new Date(t0 + i * 1000).toISOString(),
+    pumpPower: 100,
+    condition: 'normal',
+    readings: { flow: 9 + Math.sin(i) * 0.2 },
+  }));
+  const last = runDetectorsOnSeries(series).at(-1);
+  assert.deepEqual(last.detectors.map((d) => d.algorithm), ['threshold', 'z-score', 'ewma', 'mad']);
+});

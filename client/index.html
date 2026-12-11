@@ -14,7 +14,7 @@
           <div class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-600 text-xl text-white">⚡</div>
           <div>
             <h1 class="text-lg font-bold">Panel de Operaciones · <span class="text-emerald-500">bomba-01</span></h1>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Telemetría MQTT · detección de anomalías (umbrales vs. z-score vs. MAD)</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Telemetría MQTT · detección de anomalías (umbrales vs. z-score vs. EWMA vs. MAD)</p>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -124,6 +124,7 @@
               <option value="">Todos los detectores</option>
               <option value="threshold">Umbrales</option>
               <option value="z-score">Z-score</option>
+              <option value="ewma">EWMA</option>
               <option value="mad">MAD</option>
             </select>
           </div>
@@ -150,7 +151,7 @@
               <tr class="border-b border-slate-200 dark:border-slate-800">
                 <th class="p-1">Hora</th><th class="p-1">Corrida</th><th class="p-1">Fuente</th><th class="p-1">Etiqueta</th>
                 <th class="p-1">Pot.</th><th class="p-1">I (A)</th><th class="p-1">Vib (g)</th><th class="p-1">T (°C)</th><th class="p-1">Q (L/min)</th>
-                <th class="p-1">Umbral</th><th class="p-1">Z</th><th class="p-1">MAD</th>
+                <th class="p-1">Umbral</th><th class="p-1">Z</th><th class="p-1">EWMA</th><th class="p-1">MAD</th>
               </tr>
             </thead>
             <tbody id="hist-body"></tbody>

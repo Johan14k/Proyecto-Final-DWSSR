@@ -12,7 +12,7 @@
 
 *Proyecto de la materia de Desarrollo Web SSC.*
 
-Sistema web para monitorear en tiempo real una bomba de agua pequeña (`bomba-01`), registrar **corriente, vibración, temperatura y caudal**, y detectar comportamientos anómalos comparando una **referencia de umbrales fijos** contra dos detectores estadísticos en ventana (**z-score** y **mediana/MAD**), todos en JavaScript.
+Sistema web para monitorear en tiempo real una bomba de agua pequeña (`bomba-01`), registrar **corriente, vibración, temperatura y caudal**, y detectar comportamientos anómalos comparando una **referencia de umbrales fijos** contra tres detectores estadísticos (**z-score** en ventana, **EWMA** y **mediana/MAD**), todos en JavaScript.
 
 ---
 
@@ -32,7 +32,7 @@ Detalle del flujo y responsabilidades: [`docs/arquitectura.md`](docs/arquitectur
 | `firmware/control_bomba_esp32/` | Adquisición: lee sensores, publica telemetría, obedece comandos |
 | `mosquitto/` | Transporte: broker local sin acceso anónimo |
 | `server/` | API Express, suscripción MQTT, validación, detectores, SSE |
-| `server/modules/detection/` | Análisis: umbrales, z-score, MAD y métricas |
+| `server/modules/detection/` | Análisis: umbrales, z-score, EWMA, MAD y métricas |
 | `client/` | Presentación: panel Vite + Tailwind CSS |
 | `simulator/` | Simulador y reproductor de corridas grabadas (plan B) |
 | `scripts/` | Exportar corridas, calibrar umbrales y evaluar detectores |
@@ -67,13 +67,15 @@ docker compose up -d
 ```
 (En PowerShell usa `${PWD}` en lugar de `%cd%`.)
 
-**Opción B · Mosquitto instalado en Windows**
+**Opción B · Mosquitto instalado en Windows** (recomendada)
 ```bash
-mkdir C:\mosquitto-dwssr
-"C:\Program Files\mosquitto\mosquitto_passwd" -b -c C:\mosquitto-dwssr\passwd bomba TU_CONTRASENA
-"C:\Program Files\mosquitto\mosquitto" -c mosquitto\windows\mosquitto.conf -v
+net stop mosquitto
+sc config mosquitto start= demand
+mkdir %USERPROFILE%\mosquitto-dwssr
+type nul > %USERPROFILE%\mosquitto-dwssr\passwd
+"C:\Program Files\mosquitto\mosquitto_passwd" -b %USERPROFILE%\mosquitto-dwssr\passwd bomba TU_CONTRASENA
 ```
-Detén antes el servicio de Mosquitto de Windows si quedó corriendo (`net stop mosquitto`).
+Las dos primeras líneas (como administrador) detienen el servicio que instala Mosquitto, para que no ocupe el puerto. Luego basta con **doble clic en `iniciar.bat`**: arranca Mosquitto con esa contraseña, el servidor y abre el panel.
 
 **Firewall:** permite el puerto TCP **1883** de entrada y marca la red WiFi como **Privada**; si no, el ESP32 no llega al broker.
 
@@ -88,7 +90,8 @@ Detén antes el servicio de Mosquitto de Windows si quedó corriendo (`net stop 
 ## ▶️ Operación
 
 ```bash
-npm start                 # backend + panel en http://localhost:3000
+iniciar.bat               # Windows: Mosquitto + backend + panel (doble clic)
+npm start                 # solo el backend + panel en http://localhost:3000
 npm run simulator         # (opcional) bomba simulada, obedece los mismos comandos
 ```
 
@@ -114,7 +117,8 @@ Se publica con `source: "replay"`; el panel lo muestra como **Reproducción**.
 ### Pruebas
 
 ```bash
-npm test
+npm test                  # detectores, métricas y validación de mensajes
+npm run test:mqtt         # con el backend corriendo: mensajes inválidos, Last Will y rechazo sin contraseña
 ```
 
 ---

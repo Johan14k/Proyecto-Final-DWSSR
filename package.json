@@ -11,7 +11,8 @@
     "calibrate": "node scripts/calibrate-thresholds.js",
     "evaluate": "node scripts/evaluate.js",
     "test": "node --test tests/*.test.js",
-    "test:db": "node server/config/test-db.js"
+    "test:db": "node server/config/test-db.js",
+    "test:mqtt": "node scripts/test-mqtt-resilience.js"
   },
   "dependencies": {
     "cors": "^2.8.6",

@@ -7,8 +7,8 @@
 | 1 | Hotspot del celular encendido con **Maximizar compatibilidad** (2.4 GHz). Laptop conectada al mismo hotspot | La laptop tiene red |
 | 2 | `ipconfig` → anota la **IPv4** de la laptop. Si cambió, actualiza `MQTT_HOST` en `secrets.h` y vuelve a subir el firmware | IP anotada: `____________` |
 | 3 | Inicia MongoDB (servicio local o Atlas con IP permitida) | — |
-| 4 | Inicia Mosquitto (`docker compose up -d` o `mosquitto -c mosquitto\windows\mosquitto.conf -v`) | Escucha en 1883 |
-| 5 | `npm start` | Consola: `MongoDB conectado`, `MQTT conectado`, `Servidor corriendo` |
+| 4 | Doble clic en `iniciar.bat` (o `docker compose up -d` + `npm start`) | Ventana Mosquitto *running*; ventana Servidor: `MongoDB conectado`, `MQTT conectado` |
+| 5 | Con el backend arriba: `npm run test:mqtt` | Las 4 pruebas de resiliencia en ✅ |
 | 6 | Conecta la bomba y luego el ESP32 por USB. Monitor Serie a 115200 | `MQTT conectado`; escribe `status` para ver WiFi, MQTT y sensores |
 | 7 | Abre `http://localhost:3000` | Fuente: **Hardware**, estado **Online**, gráficas moviéndose |
 | 8 | Botón ▶ Encender bomba (100 %) y luego ⏹ Apagar | La bomba física responde |

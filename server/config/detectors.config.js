@@ -47,7 +47,24 @@ export const DETECTORS_CONFIG = {
     },
   },
 
-  // 3) Alternativa robusta: mediana y MAD (desviación absoluta mediana).
+  // 3) EWMA: detecta cambios sostenidos (adaptado de la rama dev)
+  ewma: {
+    version: 'ewma-v1',
+    lambda: 0.25, // peso de la lectura más reciente (0.1 - 0.3)
+    L: 3.0, // ancho de los límites de control en sigmas
+    windowSize: 20,
+    minSamples: 8,
+    memory: 30, // lecturas recientes con las que se recalcula el EWMA
+    readaptAfter: 60,
+    minStd: {
+      current: 0.02,
+      vibration: 0.005,
+      temperature: 0.1,
+      flow: 0.3,
+    },
+  },
+
+  // 4) Alternativa robusta: mediana y MAD (desviación absoluta mediana).
   mad: {
     version: 'mad-v1',
     windowSize: 20,

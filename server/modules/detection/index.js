@@ -1,8 +1,9 @@
 import { DETECTORS_CONFIG } from '../../config/detectors.config.js';
 import { detectThreshold } from './threshold.detector.js';
 import { detectWindowScore } from './zscore.detector.js';
+import { detectEwma } from './ewma.detector.js';
 
-export const DETECTOR_NAMES = ['threshold', 'z-score', 'mad'];
+export const DETECTOR_NAMES = ['threshold', 'z-score', 'ewma', 'mad'];
 
 function plainReadings(doc) {
   const r = doc.readings;
@@ -47,6 +48,12 @@ export function runDetectors(readings, history, context = {}, config = DETECTORS
   const results = [
     detectThreshold(readings, config.threshold, context),
     detectWindowScore(readings, baselineFor(history, 'z-score', pumpPower, config.zscore.readaptAfter), config.zscore, 'zscore'),
+    detectEwma(
+      readings,
+      baselineFor(history, 'ewma', pumpPower, config.ewma.readaptAfter),
+      history.filter((d) => (typeof pumpPower === 'number' ? d.pumpPower === pumpPower : true)).map(plainReadings),
+      config.ewma
+    ),
     detectWindowScore(readings, baselineFor(history, 'mad', pumpPower, config.mad.readaptAfter), config.mad, 'mad'),
   ];
   const primaryName = config.primary === 'zscore' ? 'z-score' : config.primary;
