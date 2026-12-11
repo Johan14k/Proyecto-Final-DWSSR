@@ -1,2 +1,7 @@
 node_modules/
 .env
+# Credenciales que nunca se suben
+mosquitto/config/passwd
+firmware/**/secrets.h
+# Resultados generados localmente (sube solo los que uses en el manuscrito)
+results/*.json

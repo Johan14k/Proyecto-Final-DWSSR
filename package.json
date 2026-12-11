@@ -1,7 +1,19 @@
 {
   "name": "proyecto-final-dwssr",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
+  "scripts": {
+    "build:client": "cd client && npm install && npm run build",
+    "start": "node server/index.js",
+    "simulator": "node simulator/motor-simulator.js",
+    "replay": "node simulator/replay.js",
+    "export": "node scripts/export-run.js",
+    "calibrate": "node scripts/calibrate-thresholds.js",
+    "evaluate": "node scripts/evaluate.js",
+    "test": "node --test tests/*.test.js",
+    "test:db": "node server/config/test-db.js",
+    "test:mqtt": "node scripts/test-mqtt-resilience.js"
+  },
   "dependencies": {
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

@@ -5,5 +5,6 @@ services:
     ports:
       - "1883:1883"
     volumes:
-      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      # La carpeta completa: incluye mosquitto.conf y passwd (passwd NO se sube al repo)
+      - ./mosquitto/config:/mosquitto/config
     restart: unless-stopped

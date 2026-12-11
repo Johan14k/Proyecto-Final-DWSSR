@@ -5,13 +5,17 @@ import mongoose from 'mongoose';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
-import { connectMqtt, getMqttStatus } from './config/mqtt.js';
+import { connectMqtt, getMqttStatus, publishCommand } from './config/mqtt.js';
+import { DETECTORS_CONFIG } from './config/detectors.config.js';
+import { sseHandler, sseClientCount } from './realtime/sse.js';
+import { EXPERIMENT_CONDITIONS } from './modules/telemetry/variables.js';
 import {
-  
-
   getLatestMeasurements,
   getDevicesStatus,
   getLatestAnomalies,
+  getRunsSummary,
+  getIngestStats,
+  startDeviceWatchdog,
 } from './modules/telemetry/telemetry.service.js';
 
 const app = express();
@@ -23,23 +27,36 @@ app.use(express.json());
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 app.use(express.static(path.join(__dirname, '../client/dist')));
 
+// ---------- Estado del sistema ----------
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-    mqtt: typeof getMqttStatus === 'function' ? getMqttStatus() : undefined,
+    mqtt: getMqttStatus(),
+    sseClients: sseClientCount(),
+    ingest: getIngestStats(),
   });
 });
 
-// Aquí van tus demás rutas (mediciones, dispositivos, anomalías, etc.)
+// Tiempo real: el navegador se suscribe aquí (Server-Sent Events)
+app.get('/api/stream', sseHandler);
+
+// ---------- Consultas ----------
 app.get('/api/measurements', async (req, res) => {
-  try {
-    const limit = Number(req.query.limit) || 20;
-    const measurements = await getLatestMeasurements(limit);
-    res.json({ ok: true, count: measurements.length, data: measurements });
-  } catch (error) {
-    res.status(500).json({ ok: false, error: error.message });
-  }
+  const { limit, ...query } = req.query;
+  const data = await getLatestMeasurements(limit, query);
+  res.json({ ok: true, count: data.length, data });
+});
+
+app.get('/api/anomalies', async (req, res) => {
+  const { limit, ...query } = req.query;
+  const data = await getLatestAnomalies(limit, query);
+  res.json({ ok: true, count: data.length, data });
+});
+
+app.get('/api/runs', async (req, res) => {
+  const data = await getRunsSummary();
+  res.json({ ok: true, count: data.length, data });
 });
 
 app.get('/api/devices', (req, res) => {
@@ -47,14 +64,46 @@ app.get('/api/devices', (req, res) => {
   res.json({ ok: true, count: devices.length, data: devices });
 });
 
-app.get('/api/anomalies', async (req, res) => {
-  try {
-    const limit = Number(req.query.limit) || 20;
-    const anomalies = await getLatestAnomalies(limit);
-    res.json({ ok: true, count: anomalies.length, data: anomalies });
-  } catch (error) {
-    res.status(500).json({ ok: false, error: error.message });
+app.get('/api/detectors', (req, res) => {
+  res.json({ ok: true, data: DETECTORS_CONFIG });
+});
+
+// ---------- Control del dispositivo (MQTT motor/{id}/comando) ----------
+app.post('/api/devices/:id/pump', async (req, res) => {
+  const power = Number(req.body?.power);
+  if (!Number.isFinite(power) || power < 0 || power > 100) {
+    return res.status(400).json({ ok: false, error: 'power debe ser un número entre 0 y 100' });
   }
+  const sent = await publishCommand(req.params.id, { cmd: 'pump', power: Math.round(power) });
+  res.json({ ok: true, sent });
+});
+
+// Inicia una corrida experimental nueva con su etiqueta (normal / anomalía inducida)
+app.post('/api/devices/:id/run', async (req, res) => {
+  const condition = req.body?.condition || 'normal';
+  if (!EXPERIMENT_CONDITIONS.includes(condition)) {
+    return res.status(400).json({ ok: false, error: `condition debe ser una de: ${EXPERIMENT_CONDITIONS.join(', ')}` });
+  }
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
+  const runId = (req.body?.runId || `run-${stamp}`).toString().slice(0, 60);
+  const sent = await publishCommand(req.params.id, { cmd: 'run', runId, condition });
+  res.json({ ok: true, runId, condition, sent });
+});
+
+// Cambia solo la etiqueta dentro de la misma corrida (ej. empieza la anomalía inducida)
+app.post('/api/devices/:id/condition', async (req, res) => {
+  const condition = req.body?.condition;
+  if (!EXPERIMENT_CONDITIONS.includes(condition)) {
+    return res.status(400).json({ ok: false, error: `condition debe ser una de: ${EXPERIMENT_CONDITIONS.join(', ')}` });
+  }
+  const sent = await publishCommand(req.params.id, { cmd: 'label', condition });
+  res.json({ ok: true, sent });
+});
+
+// Express 5 manda aquí los errores de las rutas async
+app.use('/api', (err, req, res, next) => {
+  console.error('❌ Error en API:', err.message);
+  res.status(500).json({ ok: false, error: err.message });
 });
 
 async function shutdown(signal) {
@@ -75,12 +124,9 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 async function startServer() {
   try {
     await connectDatabase();
-
-    if (typeof connectMqtt === 'function') {
-      await connectMqtt();
-    }
-
-    app.listen(PORT, () => {
+    connectMqtt();
+    startDeviceWatchdog();
+    app.listen(PORT, '0.0.0.0', () => {
       console.log(`🚀 Servidor corriendo en http://localhost:${PORT}`);
     });
   } catch (error) {

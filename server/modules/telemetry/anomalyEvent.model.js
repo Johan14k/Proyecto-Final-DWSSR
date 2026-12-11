@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { SOURCES } from './variables.js';
 
 const anomalyEventSchema = new mongoose.Schema(
   {
@@ -37,6 +38,12 @@ const anomalyEventSchema = new mongoose.Schema(
     algorithm: {
       type: String,
       required: true,
+      index: true,
+    },
+    source: {
+      type: String,
+      enum: SOURCES,
+      default: 'simulator',
     },
     algorithmConfig: {
       type: mongoose.Schema.Types.Mixed,
