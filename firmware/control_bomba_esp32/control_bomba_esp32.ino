@@ -36,6 +36,7 @@
 #include <sys/time.h>
 #include <math.h>
 #include "esp_arduino_version.h"
+#include <esp_system.h>
 
 #if __has_include("secrets.h")
 #include "secrets.h"
@@ -270,6 +271,28 @@ void initSensors() {
 }
 
 // ---------------- Red ----------------
+const char *resetReasonText() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "encendido normal";
+    case ESP_RST_SW: return "reinicio por software";
+    case ESP_RST_PANIC: return "error del programa (panic)";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "watchdog (se trabó)";
+    case ESP_RST_BROWNOUT: return "BAJÓN DE VOLTAJE (brownout): revisa alimentación/ruido de la bomba";
+    case ESP_RST_EXT: return "botón EN";
+    default: return "otro";
+  }
+}
+
+void onWifiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
+    Serial.printf("!! WiFi desconectado (motivo %d)\n", info.wifi_sta_disconnected.reason);
+  } else if (event == ARDUINO_EVENT_WIFI_STA_GOT_IP) {
+    Serial.printf("WiFi conectado: IP %s, señal %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
+  }
+}
+
 void ensureWifi() {
   if (WiFi.status() == WL_CONNECTED) return;
   if (lastWifiTryMs != 0 && millis() - lastWifiTryMs < 15000) return;
@@ -473,9 +496,9 @@ void handleSerial() {
         strncpy(condition, conditionFromWord(w), sizeof(condition) - 1);
         Serial.printf("Etiqueta -> %s\n", condition);
       } else if (line == "status") {
-        Serial.printf("WiFi: %s (%s) | MQTT: %s | IP broker: %s\n",
+        Serial.printf("WiFi: %s (%s, %d dBm) | MQTT: %s | IP broker: %s\n",
                       WiFi.status() == WL_CONNECTED ? "OK" : "NO", WiFi.localIP().toString().c_str(),
-                      mqtt.connected() ? "OK" : "NO", MQTT_HOST);
+                      WiFi.RSSI(), mqtt.connected() ? "OK" : "NO", MQTT_HOST);
         Serial.printf("INA219: %s | MPU: %s | DS18B20: %d | Hora: %s\n", inaOk ? "OK" : "NO",
                       mpuOk ? "OK" : "NO", dsCount, timeIsValid() ? "OK" : "sin NTP (la pone el servidor)");
       } else {
@@ -494,6 +517,7 @@ void setup() {
   delay(300);
   Serial.println();
   Serial.println("=== ESP32 control de bomba + MQTT ===");
+  Serial.printf("Motivo del último reinicio: %s\n", resetReasonText());
 
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   ledcAttach(PIN_PWM, PWM_FREQ, PWM_RES);
@@ -507,6 +531,9 @@ void setup() {
   initSensors();
 
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);         // sin ahorro de energía: conexión más estable
+  WiFi.setAutoReconnect(true);
+  WiFi.onEvent(onWifiEvent);
   ensureWifi();
   configTime(0, 0, "pool.ntp.org", "time.google.com");  // si no hay internet, la hora la pone el servidor
 
@@ -514,6 +541,7 @@ void setup() {
   mqtt.setCallback(onMqttMessage);
   mqtt.setBufferSize(768);  // el JSON de telemetría no cabe en los 256 bytes por defecto
   mqtt.setKeepAlive(15);
+  mqtt.setSocketTimeout(3);  // no quedarse trabado más de 3 s esperando al broker
 
   Serial.println("Escribe 0-100 en el Monitor Serie para controlar la bomba (o 'status').");
   lastSampleMs = millis();
